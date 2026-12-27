@@ -421,4 +421,67 @@ if "final_video" in st.session_state:
         file_name="final_youtube_video_1080p.mp4",
         mime="video/mp4"
     )
+    
+# ==============================
+# HINDI AI VOICE GENERATOR
+# ==============================
+import asyncio
+import edge_tts
+import streamlit as st
+
+st.divider()
+st.header("🎙️ Hindi AI Voice Generator")
+
+voice_text = st.text_area(
+    "Enter your Hindi story or narrator dialogue:",
+    height=200,
+    placeholder="यहाँ अपनी कहानी का Narrator Dialogue लिखें..."
+)
+
+voice_type = st.selectbox(
+    "Choose Voice",
+    [
+        "Male Hindi Voice",
+        "Female Hindi Voice"
+    ]
+)
+
+if st.button("Generate Hindi Voice"):
+    if not voice_text.strip():
+        st.warning("Please enter your story dialogue first.")
+    else:
+        voice_name = (
+            "hi-IN-MadhurNeural"
+            if voice_type == "Male Hindi Voice"
+            else "hi-IN-SwaraNeural"
+        )
+
+        async def create_voice():
+            communicate = edge_tts.Communicate(
+                voice_text,
+                voice_name
+            )
+            await communicate.save("hindi_voice.mp3")
+
+        try:
+            with st.spinner("Generating Hindi voice..."):
+                asyncio.run(create_voice())
+
+            with open("hindi_voice.mp3", "rb") as audio_file:
+                audio_bytes = audio_file.read()
+
+            st.audio(audio_bytes, format="audio/mp3")
+
+            st.download_button(
+                "⬇️ Download Hindi Voice MP3",
+                data=audio_bytes,
+                file_name="hindi_voice.mp3",
+                mime="audio/mpeg"
+            )
+
+            st.success("Hindi voice generated successfully!")
+
+        except Exception as e:
+            st.error(f"Voice generation failed: {e}")
+
 
