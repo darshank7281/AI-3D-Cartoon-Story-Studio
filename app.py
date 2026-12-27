@@ -18,6 +18,99 @@ st.set_page_config(
     layout="wide"
 )
 
+# =====================================
+# SUPABASE USER LOGIN / SIGNUP
+# =====================================
+from supabase import create_client
+
+try:
+    supabase = create_client(
+        st.secrets["SUPABASE_URL"],
+        st.secrets["SUPABASE_KEY"]
+    )
+except Exception as e:
+    st.error(f"Supabase connection error: {e}")
+    st.stop()
+
+if "auth_user" not in st.session_state:
+    st.session_state.auth_user = None
+
+if st.session_state.auth_user is None:
+    st.title("🔐 Welcome to AI Story Studio")
+
+    login_tab, signup_tab = st.tabs(
+        ["Login", "Create Account"]
+    )
+
+    with login_tab:
+        login_email = st.text_input(
+            "Email Address",
+            key="login_email"
+        )
+        login_password = st.text_input(
+            "Password",
+            type="password",
+            key="login_password"
+        )
+
+        if st.button("Login", use_container_width=True):
+            try:
+                response = supabase.auth.sign_in_with_password({
+                    "email": login_email,
+                    "password": login_password
+                })
+                st.session_state.auth_user = response.user
+                st.rerun()
+            except Exception as e:
+                st.error(f"Login failed: {e}")
+
+    with signup_tab:
+        signup_email = st.text_input(
+            "Your Email",
+            key="signup_email"
+        )
+        signup_password = st.text_input(
+            "Create Password",
+            type="password",
+            key="signup_password"
+        )
+
+        if st.button("Create Account", use_container_width=True):
+            if len(signup_password) < 8:
+                st.warning("Password must be at least 8 characters.")
+            else:
+                try:
+                    response = supabase.auth.sign_up({
+                        "email": signup_email,
+                        "password": signup_password
+                    })
+
+                    if response.session:
+                        st.session_state.auth_user = response.user
+                        st.success("Account created!")
+                        st.rerun()
+                    else:
+                        st.success(
+                            "Account created! Check your email "
+                            "to verify your account, then Login."
+                        )
+                except Exception as e:
+                    st.error(f"Signup failed: {e}")
+
+    st.stop()
+
+st.sidebar.success(
+    f"Logged in: {st.session_state.auth_user.email}"
+)
+
+if st.sidebar.button("Logout"):
+    try:
+        supabase.auth.sign_out()
+    except Exception:
+        pass
+    st.session_state.auth_user = None
+    st.rerun()
+
 st.title("🎬 AI 3D Cartoon Story Studio")
 st.caption("Create stories, characters, Hindi voice and complete videos in one place.")
 
