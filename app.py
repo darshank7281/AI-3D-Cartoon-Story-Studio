@@ -99,8 +99,34 @@ if st.session_state.auth_user is None:
 
     st.stop()
 
-st.sidebar.success(
-    f"Logged in: {st.session_state.auth_user.email}"
+
+# USER CREDIT BALANCE
+user_id = st.session_state.auth_user.id
+
+try:
+    credit_result = (
+        supabase.table("profiles")
+        .select("credits")
+        .eq("user_id", user_id)
+        .single()
+        .execute()
+    )
+
+    current_credits = credit_result.data["credits"]
+
+    st.sidebar.success(
+        f"Logged in: {st.session_state.auth_user.email}"
+    )
+
+    st.sidebar.metric(
+        "💎 Your Free Credits",
+        current_credits
+    )
+
+except Exception as e:
+    st.sidebar.error(f"Could not load credits: {e}")
+    st.stop()
+
 )
 
 if st.sidebar.button("Logout"):
