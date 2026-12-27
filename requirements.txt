@@ -1,6 +1,6 @@
-streamlit
+streamlit>=1.35,<2
 google-genai
 edge-tts
 numpy
 imageio-ffmpeg
-supabase>=2.8,<3
+supabase>=2.18.1,<3
