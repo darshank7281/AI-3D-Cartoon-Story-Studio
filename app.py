@@ -122,20 +122,20 @@ class SQLiteAuthStorage:
         self.namespace = namespace
         self.db_path = "/tmp/story_studio_auth.sqlite3"
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS auth_storage (namespace TEXT, key TEXT, value TEXT, PRIMARY KEY(namespace,key))")
+            conn.execute("CREATE TABLE IF NOT EXISTS auth_storage_v2 (namespace TEXT NOT NULL, item_key TEXT NOT NULL, value TEXT, PRIMARY KEY(namespace,item_key))")
 
     def get_item(self, key):
         with sqlite3.connect(self.db_path) as conn:
-            row = conn.execute("SELECT value FROM auth_storage WHERE namespace=? AND key=?", (self.namespace, key)).fetchone()
+            row = conn.execute("SELECT value FROM auth_storage_v2 WHERE namespace=? AND item_key=?", (self.namespace, key)).fetchone()
         return row[0] if row else None
 
     def set_item(self, key, value):
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("INSERT OR REPLACE INTO auth_storage(namespace,key,value) VALUES(?,?,?)", (self.namespace, key, value))
+            conn.execute("INSERT OR REPLACE INTO auth_storage_v2(namespace,item_key,value) VALUES(?,?,?)", (self.namespace, key, value))
 
     def remove_item(self, key):
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("DELETE FROM auth_storage WHERE namespace=? AND key=?", (self.namespace, key))
+            conn.execute("DELETE FROM auth_storage_v2 WHERE namespace=? AND item_key=?", (self.namespace, key))
 
 
 def get_supabase():
