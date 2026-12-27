@@ -9,7 +9,7 @@ st.set_page_config(
 )
 
 st.title("🎬 AI 3D Cartoon Story Studio")
-st.write("Create stories, characters and 3D cartoon image prompts.")
+st.write("Your complete AI cartoon story production studio.")
 
 try:
     api_key = st.secrets["GEMINI_API_KEY"]
@@ -24,10 +24,14 @@ if "story" not in st.session_state:
 if "characters" not in st.session_state:
     st.session_state.characters = ""
 
+if "scenes" not in st.session_state:
+    st.session_state.scenes = ""
+
 st.sidebar.header("Story Settings")
 
 language = st.sidebar.selectbox(
-    "Story Language", ["Hindi", "English"]
+    "Story Language",
+    ["Hindi", "English"]
 )
 
 style = st.sidebar.selectbox(
@@ -36,48 +40,53 @@ style = st.sidebar.selectbox(
 )
 
 duration = st.sidebar.selectbox(
-    "Video Duration",
+    "Total Video Duration",
     ["1 Minute", "5 Minutes", "10 Minutes", "15 Minutes"]
 )
 
 audience = st.sidebar.selectbox(
-    "Target Audience", ["Children", "Family", "All Ages"]
+    "Target Audience",
+    ["Children", "Family", "All Ages"]
 )
 
 topic = st.text_input(
     "Enter Story Topic",
-    placeholder="Example: Magical Forest and Brave Rabbit"
+    placeholder="Magical Forest and Brave Rabbit"
 )
+
+st.divider()
+
+# STORY GENERATOR
+
+st.header("📖 1. Story Generator")
 
 if st.button("✨ Generate Complete Story", type="primary"):
     if not topic.strip():
         st.warning("Please enter a story topic.")
     else:
         prompt = f"""
-Create an original and engaging cartoon story.
+Create a complete original cartoon story.
 
 Topic: {topic}
 Language: {language}
-Animation style: {style}
+Animation: {style}
 Duration: {duration}
 Audience: {audience}
 
 Include:
-1. Attractive title
-2. Interesting opening hook
-3. Complete story
-4. Character names and descriptions
-5. Scene-by-scene script
-6. Detailed visual prompts for each scene
-7. Narrator dialogues
-8. Character dialogues
-9. Background music suggestions
-10. Satisfying ending
+1. Attractive title.
+2. Interesting opening hook.
+3. Complete story.
+4. Important character names.
+5. Scene-by-scene story breakdown.
+6. Narrator dialogues.
+7. Character dialogues.
+8. Emotional ending.
 
-Keep character appearances consistent.
-Make the story suitable for the target audience.
+Make it engaging, original and child-friendly.
+Maintain consistent character appearances.
 """
-        with st.spinner("Gemini is writing your story..."):
+        with st.spinner("Gemini is creating your story..."):
             try:
                 response = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
@@ -85,13 +94,13 @@ Make the story suitable for the target audience.
                 )
                 st.session_state.story = response.text
                 st.session_state.characters = ""
-                st.success("Story generated successfully!")
+                st.session_state.scenes = ""
+                st.success("Story created successfully!")
             except Exception as e:
                 st.error(f"Gemini Error: {e}")
 
 if st.session_state.story:
-    st.divider()
-    st.header("📖 Your Complete Story")
+    st.subheader("Your Complete Story")
     st.markdown(st.session_state.story)
 
     st.download_button(
@@ -102,60 +111,53 @@ if st.session_state.story:
     )
 
     st.divider()
-    st.header("🎭 Character Design Studio")
 
-    st.write(
-        "Generate consistent character descriptions "
-        "and ready-to-use 3D cartoon image prompts."
-    )
+    # CHARACTER DESIGN
+
+    st.header("🎭 2. Character Design Generator")
 
     if st.button("🎨 Generate Character Designs"):
-        character_prompt = f"""
-Read this complete story:
+        prompt = f"""
+Read this story and identify all important characters:
 
 {st.session_state.story}
 
-Identify every important character.
+For every character provide:
+1. Name and role.
+2. Age and height.
+3. Body shape.
+4. Face and eyes.
+5. Hair or fur.
+6. Clothes and accessories.
+7. Personality.
+8. Unique identifying features.
+9. A detailed standalone image generation prompt.
 
-For EACH character provide:
-
-1. Character name
-2. Role in the story
-3. Age or approximate age
-4. Body shape and height
-5. Face and facial features
-6. Eye colour and hairstyle
-7. Clothes and accessories
-8. Personality
-9. Unique identifying features
-10. Detailed image generation prompt
-
-IMAGE PROMPT REQUIREMENTS:
-- High quality 3D cartoon animation style.
-- Full body character.
-- Front facing standing pose.
+Image prompt requirements:
+- High quality 3D cartoon animation.
+- Full body standing pose.
+- Front facing character.
 - Clear facial expression.
 - Clean simple background.
-- Attractive colours.
-- Consistent appearance for future scenes.
-- Describe exact clothes, colours, face and body.
-- No text, watermark or logo.
+- Detailed clothing and colours.
+- Consistent character appearance.
+- No text or watermark.
 
-Give each character a separate prompt.
-Use the selected story language where suitable.
+Write prompts in English for better image generation.
+Keep explanations in {language}.
 """
-        with st.spinner("Creating character designs..."):
+        with st.spinner("Designing characters..."):
             try:
                 result = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
-                    contents=character_prompt
+                    contents=prompt
                 )
                 st.session_state.characters = result.text
+                st.success("Character designs ready!")
             except Exception as e:
                 st.error(f"Character Error: {e}")
 
     if st.session_state.characters:
-        st.success("Character designs are ready!")
         st.markdown(st.session_state.characters)
 
         st.download_button(
@@ -165,5 +167,116 @@ Use the selected story language where suitable.
             mime="text/plain"
         )
 
+    st.divider()
+
+    # VIDEO SCENE GENERATOR
+
+    st.header("🎬 3. Scene-by-Scene Video Production")
+
+    st.info(
+        "Each scene is planned for 1 minute (60 seconds). "
+        "The generated prompts can be used in Google Flow."
+    )
+
+    if st.button("🎥 Generate All Video Scenes", type="primary"):
+        character_info = (
+            st.session_state.characters
+            if st.session_state.characters
+            else "Identify characters from the story and maintain consistent designs."
+        )
+
+        scene_prompt = f"""
+You are a professional 3D animated cartoon film director.
+
+Create a complete scene-by-scene video production plan
+for this story:
+
+{st.session_state.story}
+
+CHARACTER DESIGNS:
+{character_info}
+
+Animation style: {style}
+Language: {language}
+Total video duration: {duration}
+Target audience: {audience}
+
+IMPORTANT:
+Every scene must have a duration of exactly 60 seconds.
+Create the appropriate number of scenes for the total duration.
+For example, 10 minutes means 10 scenes.
+
+For EVERY scene use this format:
+
+SCENE NUMBER AND TITLE:
+
+DURATION:
+60 seconds.
+
+STORY ACTION:
+Explain exactly what happens in this scene.
+
+CHARACTERS:
+Describe which characters appear.
+Keep their appearance exactly consistent.
+
+VIDEO GENERATION PROMPT:
+Write a detailed English prompt for 3D cartoon video generation.
+Include character appearance, location, actions,
+facial expressions, lighting, environment and visual continuity.
+
+CAMERA:
+Describe camera angle, movement and shots.
+
+NARRATOR DIALOGUE:
+Write complete natural {language} narration
+covering the full scene.
+
+CHARACTER DIALOGUES:
+Write dialogue with character names.
+If nobody speaks, write No dialogue.
+
+BACKGROUND MUSIC:
+Describe suitable music.
+
+SOUND EFFECTS:
+Describe suitable sound effects.
+
+CONTINUITY:
+Explain how this scene connects to the next scene.
+
+Make every scene detailed and visually interesting.
+Do not change character clothes, colours, faces or proportions.
+Do not skip important story events.
+Keep all dialogue suitable for the selected audience.
+"""
+
+        with st.spinner("Creating detailed 60-second scenes..."):
+            try:
+                result = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=scene_prompt
+                )
+                st.session_state.scenes = result.text
+                st.success("Video scene plan created!")
+            except Exception as e:
+                st.error(f"Scene Error: {e}")
+
+    if st.session_state.scenes:
+        st.subheader("🎞️ Complete Video Scene Plan")
+        st.markdown(st.session_state.scenes)
+
+        st.download_button(
+            "⬇️ Download All Scene Prompts",
+            data=st.session_state.scenes,
+            file_name="video_scene_prompts.txt",
+            mime="text/plain"
+        )
+
+        st.caption(
+            "Note: These are video prompts, not generated video clips. "
+            "Use them in Google Flow to create the actual videos."
+        )
+
 st.divider()
-st.caption("AI 3D Cartoon Story Studio | Character Design Edition")
+st.caption("AI 3D Cartoon Story Studio | Production Edition")
