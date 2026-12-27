@@ -86,6 +86,9 @@ GEMINI_MODEL = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_FALLBACK_MODEL = secret("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
 SUPABASE_URL = secret("SUPABASE_URL")
 SUPABASE_KEY = secret("SUPABASE_KEY")
+# Admin-only settings: keep the service-role key in Streamlit Secrets, never in source code.
+ADMIN_EMAIL = str(secret("ADMIN_EMAIL", "")).strip().lower()
+SUPABASE_SERVICE_ROLE_KEY = secret("SUPABASE_SERVICE_ROLE_KEY", "")
 
 @st.cache_resource(show_spinner=False)
 def get_supabase(namespace, supabase_url, supabase_key):
@@ -100,6 +103,12 @@ def get_supabase(namespace, supabase_url, supabase_key):
         return None
     options = ClientOptions(flow_type="pkce")
     return create_client(supabase_url, supabase_key, options=options)
+
+@st.cache_resource(show_spinner=False)
+def get_supabase_admin(supabase_url, service_role_key):
+    if not supabase_url or not service_role_key:
+        return None
+    return create_client(supabase_url, service_role_key)
 
 def get_gemini():
     if not GEMINI_API_KEY:
@@ -488,7 +497,11 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
 # =========================================================
 # SIDEBAR NAVIGATION
 # =========================================================
+is_admin = bool(ADMIN_EMAIL and st.session_state.auth_user and
+                str(st.session_state.auth_user.get("email", "")).strip().lower() == ADMIN_EMAIL)
 pages = ["Dashboard","AI Story","Character Studio","Scene Studio","Voice Studio","Music Studio","Video Studio","My Projects","My Profile"]
+if is_admin:
+    pages.append("Admin Panel")
 with st.sidebar:
     st.image(io.BytesIO(base64.b64decode(APP_LOGO_B64)), use_container_width=True)
     sidebar_profile = st.session_state.auth_user or {}
@@ -763,6 +776,49 @@ elif page == "My Profile":
     st.write("**Credit usage**")
     st.caption("Story generation: 2 credits · Character designs: 2 · Scene plan: 3 · Voice: 1 · Music: 1 · Video join: 2")
     st.markdown('</div>', unsafe_allow_html=True)
+
+
+elif page == "Admin Panel":
+    st.title("Admin Panel")
+    st.caption("Manage creator credits securely. Only the configured admin account can access this page.")
+    if not is_admin:
+        st.error("Admin access denied.")
+    elif not SUPABASE_SERVICE_ROLE_KEY:
+        st.warning("Admin setup incomplete. Add SUPABASE_SERVICE_ROLE_KEY to Streamlit Secrets.")
+        st.code('SUPABASE_SERVICE_ROLE_KEY = "your Supabase service_role key"\nADMIN_EMAIL = "your-admin-email@gmail.com"', language="toml")
+        st.info("Supabase Dashboard → Project Settings → API Keys → service_role key. Keep this key private and add it only in Streamlit Secrets.")
+    else:
+        admin_sb = get_supabase_admin(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+        st.markdown('<div class="glass">', unsafe_allow_html=True)
+        st.subheader("Add credits to a creator")
+        target_email = st.text_input("User email", placeholder="creator@example.com", key="admin_target_email").strip().lower()
+        credit_amount = st.number_input("Credits to add", min_value=1, max_value=100000, value=50, step=10, key="admin_credit_amount")
+        if st.button("Add Credits", type="primary", use_container_width=True):
+            if not target_email or "@" not in target_email:
+                st.error("Please enter a valid user email.")
+            else:
+                try:
+                    with st.spinner("Finding user and updating credits..."):
+                        users_response = admin_sb.auth.admin.list_users(page=1, per_page=1000)
+                        users = getattr(users_response, "users", users_response)
+                        target_user = next((u for u in users if str(getattr(u, "email", "") or "").lower() == target_email), None)
+                        if not target_user:
+                            st.error("No registered user found with this email.")
+                        else:
+                            profile_response = admin_sb.table("profiles").select("credits").eq("user_id", target_user.id).maybe_single().execute()
+                            profile_data = profile_response.data
+                            old_credits = int((profile_data or {}).get("credits", 0) or 0)
+                            new_credits = old_credits + int(credit_amount)
+                            if profile_data:
+                                admin_sb.table("profiles").update({"credits": new_credits}).eq("user_id", target_user.id).execute()
+                            else:
+                                admin_sb.table("profiles").insert({"user_id": target_user.id, "credits": new_credits}).execute()
+                            if target_user.id == st.session_state.auth_user.get("id"):
+                                load_credits()
+                            st.success(f"Added {int(credit_amount)} credits to {target_email}. New balance: {new_credits} credits.")
+                except Exception as e:
+                    st.error(f"Could not update credits: {e}")
+        st.markdown('</div>', unsafe_allow_html=True)
 
 st.markdown("---")
 st.markdown('<div style="text-align:center;color:#BFA3AC;font-size:12px">AI 3D Cartoon Story Studio · Ruby Red Glass Edition</div>',unsafe_allow_html=True)
