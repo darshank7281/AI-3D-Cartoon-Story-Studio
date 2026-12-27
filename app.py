@@ -2,7 +2,6 @@
 import streamlit as st
 import os
 import io
-import re
 import wave
 import asyncio
 import tempfile
@@ -11,7 +10,11 @@ import numpy as np
 import edge_tts
 import imageio_ffmpeg
 from google import genai
+from supabase import create_client
 
+# =====================================
+# PAGE SETTINGS
+# =====================================
 st.set_page_config(
     page_title="AI 3D Cartoon Story Studio",
     page_icon="🎬",
@@ -19,10 +22,8 @@ st.set_page_config(
 )
 
 # =====================================
-# SUPABASE USER LOGIN / SIGNUP
+# SUPABASE CONNECTION
 # =====================================
-from supabase import create_client
-
 try:
     supabase = create_client(
         st.secrets["SUPABASE_URL"],
@@ -35,7 +36,11 @@ except Exception as e:
 if "auth_user" not in st.session_state:
     st.session_state.auth_user = None
 
+# =====================================
+# LOGIN / SIGNUP
+# =====================================
 if st.session_state.auth_user is None:
+
     st.title("🔐 Welcome to AI Story Studio")
 
     login_tab, signup_tab = st.tabs(
@@ -47,6 +52,7 @@ if st.session_state.auth_user is None:
             "Email Address",
             key="login_email"
         )
+
         login_password = st.text_input(
             "Password",
             type="password",
@@ -59,8 +65,10 @@ if st.session_state.auth_user is None:
                     "email": login_email,
                     "password": login_password
                 })
+
                 st.session_state.auth_user = response.user
                 st.rerun()
+
             except Exception as e:
                 st.error(f"Login failed: {e}")
 
@@ -69,6 +77,7 @@ if st.session_state.auth_user is None:
             "Your Email",
             key="signup_email"
         )
+
         signup_password = st.text_input(
             "Create Password",
             type="password",
@@ -76,8 +85,13 @@ if st.session_state.auth_user is None:
         )
 
         if st.button("Create Account", use_container_width=True):
+
             if len(signup_password) < 8:
                 st.warning("Password must be at least 8 characters.")
+
+            elif not signup_email.strip():
+                st.warning("Please enter your email address.")
+
             else:
                 try:
                     response = supabase.auth.sign_up({
@@ -94,77 +108,86 @@ if st.session_state.auth_user is None:
                             "Account created! Check your email "
                             "to verify your account, then Login."
                         )
+
                 except Exception as e:
                     st.error(f"Signup failed: {e}")
 
     st.stop()
 
-
+# =====================================
 # USER CREDIT BALANCE
+# =====================================
 user_id = st.session_state.auth_user.id
+
+st.sidebar.success(
+    f"Logged in: {st.session_state.auth_user.email}"
+)
 
 try:
     credit_result = (
         supabase.table("profiles")
         .select("credits")
         .eq("user_id", user_id)
-        .single()
         .execute()
     )
 
-    current_credits = credit_result.data["credits"]
+    if credit_result.data:
+        current_credits = credit_result.data[0]["credits"]
 
-    st.sidebar.success(
-        f"Logged in: {st.session_state.auth_user.email}"
-    )
-
-    st.sidebar.metric(
-        "💎 Your Free Credits",
-        current_credits
-    )
+        st.sidebar.metric(
+            "💎 Your Free Credits",
+            current_credits
+        )
+    else:
+        st.sidebar.warning("Credit profile not found.")
 
 except Exception as e:
     st.sidebar.error(f"Could not load credits: {e}")
     st.stop()
-
-)
 
 if st.sidebar.button("Logout"):
     try:
         supabase.auth.sign_out()
     except Exception:
         pass
+
     st.session_state.auth_user = None
     st.rerun()
 
-st.title("🎬 AI 3D Cartoon Story Studio")
-st.caption("Create stories, characters, Hindi voice and complete videos in one place.")
-
-# -------------------------------
+# =====================================
 # GEMINI SETUP
-# -------------------------------
+# =====================================
 try:
     API_KEY = st.secrets["GEMINI_API_KEY"]
-    MODEL = st.secrets.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    MODEL = st.secrets.get(
+        "GEMINI_MODEL",
+        "gemini-3.5-flash-lite"
+    )
+
     client = genai.Client(api_key=API_KEY)
+
 except Exception:
     client = None
     MODEL = "gemini-3.5-flash-lite"
+
 
 def ask_ai(prompt):
     if client is None:
         raise ValueError(
             "Gemini API Key missing. Check Streamlit Settings > Secrets."
         )
+
     response = client.models.generate_content(
         model=MODEL,
         contents=prompt
     )
+
     return response.text or "No response received."
 
-# -------------------------------
+
+# =====================================
 # SESSION STATE
-# -------------------------------
+# =====================================
 defaults = {
     "story": "",
     "characters": "",
@@ -179,9 +202,20 @@ for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
-# -------------------------------
+
+# =====================================
+# MAIN APP
+# =====================================
+st.title("🎬 AI 3D Cartoon Story Studio")
+
+st.caption(
+    "Create stories, characters, Hindi voice "
+    "and complete videos in one place."
+)
+
+# =====================================
 # SIDEBAR SETTINGS
-# -------------------------------
+# =====================================
 st.sidebar.header("⚙️ Story Settings")
 
 language = st.sidebar.selectbox(
@@ -204,9 +238,9 @@ audience = st.sidebar.selectbox(
     ["Children", "Family", "All Ages"]
 )
 
-# -------------------------------
+# =====================================
 # 1. STORY GENERATOR
-# -------------------------------
+# =====================================
 st.header("📖 1. AI Story Generator")
 
 topic = st.text_input(
@@ -215,8 +249,10 @@ topic = st.text_input(
 )
 
 if st.button("✨ Generate Story", use_container_width=True):
+
     if not topic.strip():
         st.warning("Please enter a story topic.")
+
     else:
         prompt = f"""
 Create an engaging original {language} story for {audience}.
@@ -235,15 +271,19 @@ Requirements:
 - Divide the story into scenes.
 - Make it suitable for a YouTube animated video.
 """
+
         try:
             with st.spinner("Writing your story..."):
                 st.session_state.story = ask_ai(prompt)
                 st.session_state.characters = ""
                 st.session_state.scenes = ""
                 st.session_state.voice_bytes = None
+                st.session_state.music_bytes = None
                 st.session_state.final_video = None
                 st.session_state.mixed_video = None
+
             st.success("Story created!")
+
         except Exception as e:
             st.error(str(e))
 
@@ -253,21 +293,27 @@ if st.session_state.story:
         value=st.session_state.story,
         height=300
     )
+
     st.download_button(
         "⬇️ Download Story",
         st.session_state.story,
         file_name="story.txt"
     )
 
-# -------------------------------
+# =====================================
 # 2. CHARACTER DESIGN
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🎨 2. Character Design Generator")
 
-if st.button("Generate Character Designs", use_container_width=True):
+if st.button(
+    "Generate Character Designs",
+    use_container_width=True
+):
+
     if not st.session_state.story:
         st.warning("Generate a story first.")
+
     else:
         prompt = f"""
 Read this story and identify every important character.
@@ -286,10 +332,13 @@ Keep character appearance consistent across all scenes.
 Story:
 {st.session_state.story}
 """
+
         try:
             with st.spinner("Designing characters..."):
                 st.session_state.characters = ask_ai(prompt)
+
             st.success("Character designs created!")
+
         except Exception as e:
             st.error(str(e))
 
@@ -299,21 +348,27 @@ if st.session_state.characters:
         value=st.session_state.characters,
         height=350
     )
+
     st.download_button(
         "⬇️ Download Character Prompts",
         st.session_state.characters,
         file_name="character_prompts.txt"
     )
 
-# -------------------------------
+# =====================================
 # 3. SCENE GENERATOR
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🎥 3. Scene-by-Scene Video Prompts")
 
-if st.button("Generate Video Scenes", use_container_width=True):
+if st.button(
+    "Generate Video Scenes",
+    use_container_width=True
+):
+
     if not st.session_state.story:
         st.warning("Generate a story first.")
+
     else:
         prompt = f"""
 Convert this story into a scene-by-scene video production script.
@@ -344,10 +399,13 @@ CHARACTER DESIGNS:
 STORY:
 {st.session_state.story}
 """
+
         try:
             with st.spinner("Creating scene prompts..."):
                 st.session_state.scenes = ask_ai(prompt)
+
             st.success("Scene prompts created!")
+
         except Exception as e:
             st.error(str(e))
 
@@ -357,15 +415,16 @@ if st.session_state.scenes:
         value=st.session_state.scenes,
         height=500
     )
+
     st.download_button(
         "⬇️ Download All Scene Prompts",
         st.session_state.scenes,
         file_name="scene_prompts.txt"
     )
 
-# -------------------------------
+# =====================================
 # 4. HINDI AI VOICE
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🎙️ 4. AI Narrator Voice")
 
@@ -381,9 +440,14 @@ voice_type = st.selectbox(
     ["Male Hindi Voice", "Female Hindi Voice"]
 )
 
-if st.button("Generate Hindi AI Voice", use_container_width=True):
+if st.button(
+    "Generate Hindi AI Voice",
+    use_container_width=True
+):
+
     if not voice_text.strip():
         st.warning("Enter narrator text first.")
+
     else:
         voice_name = (
             "hi-IN-MadhurNeural"
@@ -396,21 +460,32 @@ if st.button("Generate Hindi AI Voice", use_container_width=True):
                 voice_text,
                 voice_name
             )
+
             audio_buffer = io.BytesIO()
+
             async for chunk in communicate.stream():
                 if chunk["type"] == "audio":
                     audio_buffer.write(chunk["data"])
+
             return audio_buffer.getvalue()
 
         try:
             with st.spinner("Generating Hindi voice..."):
-                st.session_state.voice_bytes = asyncio.run(make_voice())
+                st.session_state.voice_bytes = asyncio.run(
+                    make_voice()
+                )
+
             st.success("Hindi voice generated!")
+
         except Exception as e:
             st.error(f"Voice generation failed: {e}")
 
 if st.session_state.voice_bytes:
-    st.audio(st.session_state.voice_bytes, format="audio/mp3")
+    st.audio(
+        st.session_state.voice_bytes,
+        format="audio/mp3"
+    )
+
     st.download_button(
         "⬇️ Download Hindi Voice",
         st.session_state.voice_bytes,
@@ -418,9 +493,9 @@ if st.session_state.voice_bytes:
         mime="audio/mpeg"
     )
 
-# -------------------------------
+# =====================================
 # 5. BACKGROUND MUSIC GENERATOR
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🎵 5. Background Music Generator")
 
@@ -439,9 +514,12 @@ music_volume = st.slider(
     5, 100, 25
 )
 
+
 def create_music(style_name, minutes, volume):
+
     sample_rate = 22050
     count = sample_rate * minutes * 60
+
     t = np.arange(count, dtype=np.float32) / sample_rate
 
     frequencies = {
@@ -461,6 +539,7 @@ def create_music(style_name, minutes, volume):
         )
 
     fade = min(sample_rate * 3, count // 2)
+
     envelope = np.ones(count, dtype=np.float32)
     envelope[:fade] = np.linspace(0, 1, fade)
     envelope[-fade:] = np.linspace(1, 0, fade)
@@ -470,15 +549,24 @@ def create_music(style_name, minutes, volume):
     audio = np.clip(audio, -1, 1)
 
     buffer = io.BytesIO()
+
     with wave.open(buffer, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(sample_rate)
-        wav.writeframes((audio * 32767).astype(np.int16).tobytes())
+
+        wav.writeframes(
+            (audio * 32767).astype(np.int16).tobytes()
+        )
 
     return buffer.getvalue()
 
-if st.button("🎼 Generate Background Music", use_container_width=True):
+
+if st.button(
+    "🎼 Generate Background Music",
+    use_container_width=True
+):
+
     try:
         with st.spinner("Creating background music..."):
             st.session_state.music_bytes = create_music(
@@ -486,12 +574,18 @@ if st.button("🎼 Generate Background Music", use_container_width=True):
                 music_duration,
                 music_volume
             )
+
         st.success("Background music created!")
+
     except Exception as e:
         st.error(str(e))
 
 if st.session_state.music_bytes:
-    st.audio(st.session_state.music_bytes, format="audio/wav")
+    st.audio(
+        st.session_state.music_bytes,
+        format="audio/wav"
+    )
+
     st.download_button(
         "⬇️ Download Background Music",
         st.session_state.music_bytes,
@@ -499,9 +593,9 @@ if st.session_state.music_bytes:
         mime="audio/wav"
     )
 
-# -------------------------------
+# =====================================
 # 6. VIDEO UPLOAD AND JOIN
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🎞️ 6. Upload and Join Video Clips")
 
@@ -517,22 +611,42 @@ clips = st.file_uploader(
     key="story_video_clips"
 )
 
-if st.button("Join All Video Clips", use_container_width=True):
+if st.button(
+    "Join All Video Clips",
+    use_container_width=True
+):
+
     if not clips:
         st.warning("Upload at least one video clip.")
+
     else:
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
         try:
-            with st.spinner("Joining and converting clips to 1080p..."):
+            with st.spinner(
+                "Joining and converting clips to 1080p..."
+            ):
+
                 with tempfile.TemporaryDirectory() as temp:
+
                     normalized = []
 
-                    for index, clip in enumerate(
-                        sorted(clips, key=lambda x: x.name.lower())
-                    ):
-                        source = os.path.join(temp, f"source_{index}.mp4")
-                        target = os.path.join(temp, f"clip_{index}.mp4")
+                    sorted_clips = sorted(
+                        clips,
+                        key=lambda x: x.name.lower()
+                    )
+
+                    for index, clip in enumerate(sorted_clips):
+
+                        source = os.path.join(
+                            temp,
+                            f"source_{index}.mp4"
+                        )
+
+                        target = os.path.join(
+                            temp,
+                            f"clip_{index}.mp4"
+                        )
 
                         with open(source, "wb") as file:
                             file.write(clip.getvalue())
@@ -557,17 +671,25 @@ if st.button("Join All Video Clips", use_container_width=True):
                             text=True,
                             timeout=900
                         )
+
                         if result.returncode != 0:
                             raise Exception(result.stderr[-2000:])
 
                         normalized.append(target)
 
-                    list_path = os.path.join(temp, "clips.txt")
+                    list_path = os.path.join(
+                        temp,
+                        "clips.txt"
+                    )
+
                     with open(list_path, "w") as file:
                         for path in normalized:
                             file.write(f"file '{path}'\n")
 
-                    output = os.path.join(temp, "joined.mp4")
+                    output = os.path.join(
+                        temp,
+                        "joined.mp4"
+                    )
 
                     result = subprocess.run(
                         [
@@ -591,11 +713,14 @@ if st.button("Join All Video Clips", use_container_width=True):
                         st.session_state.final_video = file.read()
 
             st.success("All video clips joined!")
+
         except Exception as e:
             st.error(f"Video joining failed: {e}")
 
 if st.session_state.final_video:
+
     st.video(st.session_state.final_video)
+
     st.download_button(
         "⬇️ Download Joined Video",
         st.session_state.final_video,
@@ -603,9 +728,9 @@ if st.session_state.final_video:
         mime="video/mp4"
     )
 
-# -------------------------------
+# =====================================
 # 7. FINAL VIDEO WITH VOICE + MUSIC
-# -------------------------------
+# =====================================
 st.divider()
 st.header("🚀 7. One-Click Final Video Maker")
 
@@ -638,12 +763,17 @@ music_level = st.slider(
     key="mix_music_level"
 )
 
-if st.button("🎬 Create Final Video", use_container_width=True):
+if st.button(
+    "🎬 Create Final Video",
+    use_container_width=True
+):
+
     voice_data = (
         uploaded_voice.getvalue()
         if uploaded_voice
         else st.session_state.voice_bytes
     )
+
     music_data = (
         uploaded_music.getvalue()
         if uploaded_music
@@ -652,20 +782,38 @@ if st.button("🎬 Create Final Video", use_container_width=True):
 
     if not st.session_state.final_video:
         st.warning("Join your video clips first.")
+
     elif not voice_data:
         st.warning("Generate or upload a narrator voice first.")
+
     elif not music_data:
         st.warning("Generate or upload background music first.")
+
     else:
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
         try:
-            with st.spinner("Mixing video, narration and music..."):
+            with st.spinner(
+                "Mixing video, narration and music..."
+            ):
+
                 with tempfile.TemporaryDirectory() as temp:
-                    video_path = os.path.join(temp, "video.mp4")
-                    voice_path = os.path.join(temp, "voice.mp3")
-                    music_path = os.path.join(temp, "music.wav")
-                    output_path = os.path.join(temp, "final.mp4")
+
+                    video_path = os.path.join(
+                        temp, "video.mp4"
+                    )
+
+                    voice_path = os.path.join(
+                        temp, "voice.mp3"
+                    )
+
+                    music_path = os.path.join(
+                        temp, "music.wav"
+                    )
+
+                    output_path = os.path.join(
+                        temp, "final.mp4"
+                    )
 
                     with open(video_path, "wb") as file:
                         file.write(st.session_state.final_video)
@@ -713,11 +861,14 @@ if st.button("🎬 Create Final Video", use_container_width=True):
                         st.session_state.mixed_video = file.read()
 
             st.success("Your final video is ready!")
+
         except Exception as e:
             st.error(f"Final video creation failed: {e}")
 
 if st.session_state.mixed_video:
+
     st.video(st.session_state.mixed_video)
+
     st.download_button(
         "⬇️ Download Final 1080p Story Video",
         st.session_state.mixed_video,
@@ -726,7 +877,11 @@ if st.session_state.mixed_video:
         use_container_width=True
     )
 
+# =====================================
+# FOOTER
+# =====================================
 st.divider()
+
 st.caption(
     "AI 3D Cartoon Story Studio | Video processing requires "
     "sufficient Streamlit Cloud memory and processing time."
