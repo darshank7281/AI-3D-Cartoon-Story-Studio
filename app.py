@@ -14,7 +14,7 @@ from supabase.client import ClientOptions
 # =========================================================
 st.set_page_config(
     page_title="AI 3D Cartoon Story Studio",
-    page_icon="🎬",
+    page_icon="app_favicon.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -184,12 +184,85 @@ def spend_credits(amount):
         return False
 
 def login_screen():
+    # Login-only cinematic ambience and compact, consistent controls.
+    st.markdown("""
+    <style>
+    @keyframes rubyDriftA {
+      0% { transform: translate3d(-8%, -5%, 0) scale(1); }
+      50% { transform: translate3d(10%, 8%, 0) scale(1.12); }
+      100% { transform: translate3d(-8%, -5%, 0) scale(1); }
+    }
+    @keyframes rubyDriftB {
+      0% { transform: translate3d(8%, 6%, 0) scale(.95); }
+      50% { transform: translate3d(-10%, -7%, 0) scale(1.12); }
+      100% { transform: translate3d(8%, 6%, 0) scale(.95); }
+    }
+    @keyframes rubyShimmer { 0%,100% { opacity:.28; } 50% { opacity:.62; } }
+    .stApp:has(.login-shell) {
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(113,12,49,.28), transparent 48%),
+        linear-gradient(135deg,#090309 0%,#170510 48%,#0b0309 100%) !important;
+      overflow:hidden;
+    }
+    .stApp:has(.login-shell)::before,
+    .stApp:has(.login-shell)::after {
+      content:""; position:fixed; pointer-events:none; z-index:0;
+      width:58vw; height:58vw; max-width:760px; max-height:760px;
+      border-radius:50%; filter:blur(78px); opacity:.38;
+    }
+    .stApp:has(.login-shell)::before {
+      left:-18vw; top:12vh;
+      background:radial-gradient(circle,rgba(238,18,82,.42),rgba(125,8,48,.12) 42%,transparent 70%);
+      animation:rubyDriftA 18s ease-in-out infinite;
+    }
+    .stApp:has(.login-shell)::after {
+      right:-18vw; bottom:-18vh;
+      background:radial-gradient(circle,rgba(172,20,93,.38),rgba(72,12,77,.12) 45%,transparent 72%);
+      animation:rubyDriftB 22s ease-in-out infinite;
+    }
+    .login-shell { position:relative; z-index:1; }
+    .stApp:has(.login-shell) .hero {
+      min-height:0; padding:26px 30px; margin:8px auto 20px;
+      max-width:980px; text-align:center;
+      background:linear-gradient(115deg,rgba(77,8,34,.78),rgba(25,5,18,.78));
+      backdrop-filter:blur(16px);
+      box-shadow:0 18px 65px rgba(0,0,0,.32),0 0 45px rgba(242,29,85,.08);
+    }
+    .stApp:has(.login-shell) .hero h1 { font-size:clamp(27px,3vw,42px)!important; margin:10px 0!important; }
+    .stApp:has(.login-shell) .hero .subtle { font-size:14px!important; }
+    .stApp:has(.login-shell) [data-testid="stVerticalBlock"] { gap:.65rem; }
+    .stApp:has(.login-shell) .stButton>button,
+    .stApp:has(.login-shell) .stLinkButton a,
+    .stApp:has(.login-shell) [data-testid="stFormSubmitButton"] button {
+      min-height:38px!important; height:38px!important; padding:0 18px!important;
+      border-radius:10px!important; font-size:13px!important; font-weight:700!important;
+      letter-spacing:.1px; box-shadow:0 5px 18px rgba(242,29,85,.18)!important;
+    }
+    .stApp:has(.login-shell) .stTextInput input { min-height:42px; }
+    .stApp:has(.login-shell) div[data-baseweb="tab-list"] { justify-content:center; margin:8px 0 12px; }
+    .login-shell .glass-login {
+      max-width:560px; margin:0 auto; padding:22px 26px;
+      border:1px solid rgba(255,74,125,.27); border-radius:20px;
+      background:rgba(25,5,16,.72); backdrop-filter:blur(18px);
+      box-shadow:0 18px 55px rgba(0,0,0,.3);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stApp:has(.login-shell)::before,.stApp:has(.login-shell)::after { animation:none!important; }
+    }
+    </style>
+    <div class="login-shell"></div>
+    """, unsafe_allow_html=True)
+
     st.markdown('<div class="hero"><div class="eyebrow">WELCOME TO YOUR CREATIVE SPACE</div><h1>AI 3D Cartoon Story Studio</h1><p class="subtle">Create stories, characters, scenes, voiceovers and finished videos.</p></div>', unsafe_allow_html=True)
     if not sb:
         st.error("Supabase connection missing. Check SUPABASE_URL and SUPABASE_KEY in Streamlit Secrets.")
         return
 
-    if st.button("Continue with Google", use_container_width=True):
+    # Keep the Google action compact and centered rather than full width.
+    g_left, g_center, g_right = st.columns([1, 1.25, 1])
+    with g_center:
+        google_clicked = st.button("Continue with Google", use_container_width=True, key="google_login_compact")
+    if google_clicked:
         try:
             base_callback = "https://ai-3d-cartoon-story-studio-krkkof2f2ee4tkub2x7thr.streamlit.app/"
             callback_parts = urlparse(base_callback)
@@ -198,16 +271,12 @@ def login_screen():
             callback_url = urlunparse(callback_parts._replace(
                 query=urlencode(callback_query, doseq=True)
             ))
-
             result = sb.auth.sign_in_with_oauth({
                 "provider": "google",
                 "options": {"redirect_to": callback_url}
             })
             oauth_url = result.url
             flow_id = getattr(result, "flow_id", None)
-
-            # Supabase Python returns the flow id separately. Put it on the
-            # final app redirect so the callback selects the matching verifier.
             if flow_id:
                 parsed = urlparse(oauth_url)
                 query = parse_qs(parsed.query)
@@ -216,49 +285,56 @@ def login_screen():
                 target_q = parse_qs(target.query)
                 target_q["sb_session"] = [st.session_state.sb_namespace]
                 target_q["sb_flow_id"] = [str(flow_id)]
-                redirect_to = urlunparse(target._replace(
-                    query=urlencode(target_q, doseq=True)
-                ))
+                redirect_to = urlunparse(target._replace(query=urlencode(target_q, doseq=True)))
                 query["redirect_to"] = [redirect_to]
-                oauth_url = urlunparse(parsed._replace(
-                    query=urlencode(query, doseq=True)
-                ))
-
-            st.link_button("Continue to Google", oauth_url, use_container_width=True)
+                oauth_url = urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+            st.session_state.oauth_url = oauth_url
         except Exception as e:
             st.error(f"Google Login Failed: {e}")
 
-    tab1, tab2 = st.tabs(["Login", "Create account"])
-    with tab1:
-        with st.form("login_form"):
-            email = st.text_input("Email")
-            password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Login", use_container_width=True)
-        if submitted:
-            try:
-                res = sb.auth.sign_in_with_password({"email": email, "password": password})
-                save_auth_user(res.user, res.session)
-                load_credits()
-                st.rerun()
-            except Exception as e:
-                st.error(f"Login failed: {e}")
-    with tab2:
-        with st.form("signup_form"):
-            email2 = st.text_input("Email address")
-            password2 = st.text_input("Password", type="password")
-            submitted2 = st.form_submit_button("Create account", use_container_width=True)
-        if submitted2:
-            try:
-                res = sb.auth.sign_up({"email": email2, "password": password2})
-                if res.session:
+    if st.session_state.get("oauth_url"):
+        _, link_col, _ = st.columns([1, 1.25, 1])
+        with link_col:
+            st.link_button("Continue to Google", st.session_state.oauth_url, use_container_width=True)
+
+    st.markdown('<div style="text-align:center;color:#D9BFC8;font-size:11px;font-weight:700;letter-spacing:1.5px;margin:16px 0 8px">OR CONTINUE WITH EMAIL</div>', unsafe_allow_html=True)
+    _, form_col, _ = st.columns([1, 1.55, 1])
+    with form_col:
+        tab1, tab2 = st.tabs(["Login", "Create account"])
+        with tab1:
+            with st.form("login_form"):
+                email = st.text_input("Email")
+                password = st.text_input("Password", type="password")
+                _, submit_col, _ = st.columns([1, 1.2, 1])
+                with submit_col:
+                    submitted = st.form_submit_button("Login", use_container_width=True)
+            if submitted:
+                try:
+                    res = sb.auth.sign_in_with_password({"email": email, "password": password})
                     save_auth_user(res.user, res.session)
                     load_credits()
-                    st.success("Account created.")
                     st.rerun()
-                else:
-                    st.success("Account created. Check your email for confirmation, then login.")
-            except Exception as e:
-                st.error(f"Signup failed: {e}")
+                except Exception as e:
+                    st.error(f"Login failed: {e}")
+        with tab2:
+            with st.form("signup_form"):
+                email2 = st.text_input("Email address")
+                password2 = st.text_input("Password", type="password")
+                _, submit_col2, _ = st.columns([1, 1.2, 1])
+                with submit_col2:
+                    submitted2 = st.form_submit_button("Create account", use_container_width=True)
+            if submitted2:
+                try:
+                    res = sb.auth.sign_up({"email": email2, "password": password2})
+                    if res.session:
+                        save_auth_user(res.user, res.session)
+                        load_credits()
+                        st.success("Account created.")
+                        st.rerun()
+                    else:
+                        st.success("Account created. Check your email for confirmation, then login.")
+                except Exception as e:
+                    st.error(f"Signup failed: {e}")
 
 if not st.session_state.auth_user:
     login_screen()
