@@ -209,6 +209,22 @@ def ask_ai(prompt):
 
 
 # =====================================
+# SECURE CREDIT DEDUCTION
+# =====================================
+def deduct_credits(amount):
+    try:
+        result = supabase.rpc(
+            "spend_credits",
+            {"amount": amount}
+        ).execute()
+
+        return result.data
+
+    except Exception as e:
+        st.error(f"Credit deduction failed: {e}")
+        return None
+
+# =====================================
 # SESSION STATE
 # =====================================
 defaults = {
