@@ -1,12 +1,15 @@
 
 import streamlit as st
-import os, io, asyncio, tempfile, subprocess, html
+import os, io, asyncio, tempfile, subprocess, sqlite3
+import urllib.parse
+import uuid
 from datetime import datetime
 import numpy as np
 import edge_tts
 import imageio_ffmpeg
 from google import genai
 from supabase import create_client
+from supabase.client import ClientOptions
 
 # =====================================================
 # PAGE CONFIG
@@ -19,270 +22,270 @@ st.set_page_config(
 )
 
 # =====================================================
-# PREMIUM UI DESIGN
+# PREMIUM RUBY RED UI
 # =====================================================
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
 :root {
-    --bg: #10070D;
-    --panel: #1D1018;
-    --panel2: #28121E;
-    --red: #E63959;
-    --red2: #FF7185;
-    --white: #FFF7F8;
-    --muted: #C7AEB7;
-    --border: rgba(255,113,133,.18);
+    --bg:#10070D;
+    --panel:#1D1018;
+    --panel2:#28121E;
+    --red:#E63959;
+    --red2:#FF7185;
+    --white:#FFF7F8;
+    --muted:#C7AEB7;
+    --border:rgba(255,113,133,.18);
 }
 
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif !important;
+html,body,[class*="css"] {
+    font-family:'Inter',sans-serif!important;
 }
 
 .stApp {
     background:
-        radial-gradient(ellipse at 10% 0%, rgba(230,57,89,.16), transparent 35%),
-        radial-gradient(ellipse at 95% 20%, rgba(170,30,70,.12), transparent 35%),
-        linear-gradient(135deg,#10070D,#180B13 55%,#10070D);
-    color: var(--white);
+    radial-gradient(ellipse at 10% 0%,rgba(230,57,89,.16),transparent 35%),
+    radial-gradient(ellipse at 95% 20%,rgba(170,30,70,.12),transparent 35%),
+    linear-gradient(135deg,#10070D,#180B13 55%,#10070D);
+    color:var(--white);
 }
 
 [data-testid="stHeader"] {
-    background: rgba(16,7,13,.85);
+    background:rgba(16,7,13,.85);
 }
 
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg,#21101A,#130910);
-    border-right: 1px solid var(--border);
+    background:linear-gradient(180deg,#21101A,#130910);
+    border-right:1px solid var(--border);
 }
 
 [data-testid="stSidebar"] * {
-    color: var(--white);
+    color:var(--white);
 }
 
 .block-container {
-    max-width: 1500px;
-    padding-top: 2rem;
-    padding-bottom: 4rem;
+    max-width:1500px;
+    padding-top:2rem;
+    padding-bottom:4rem;
 }
 
 h1,h2,h3,h4 {
-    color: #FFFFFF !important;
-    font-weight: 800 !important;
-    letter-spacing: -.6px;
+    color:#FFFFFF!important;
+    font-weight:800!important;
+    letter-spacing:-.6px;
 }
 
-p, label, li, .stMarkdown {
-    color: #F3E7EB;
+p,label,li,.stMarkdown {
+    color:#F3E7EB;
 }
 
-small, .stCaption {
-    color: var(--muted) !important;
+small,.stCaption {
+    color:var(--muted)!important;
 }
 
 .stTextInput input,
 .stTextArea textarea,
 .stNumberInput input {
-    background: #160B12 !important;
-    color: #FFFFFF !important;
-    border: 1px solid rgba(255,113,133,.25) !important;
-    border-radius: 12px !important;
-    min-height: 44px;
+    background:#160B12!important;
+    color:#FFFFFF!important;
+    border:1px solid rgba(255,113,133,.25)!important;
+    border-radius:12px!important;
+    min-height:44px;
 }
 
 .stTextInput input::placeholder,
 .stTextArea textarea::placeholder {
-    color: #B99DA7 !important;
+    color:#B99DA7!important;
 }
 
-div[data-baseweb="select"] > div {
-    background: #160B12 !important;
-    color: #FFFFFF !important;
-    border: 1px solid rgba(255,113,133,.25) !important;
-    border-radius: 12px !important;
+div[data-baseweb="select"]>div {
+    background:#160B12!important;
+    color:#FFFFFF!important;
+    border:1px solid rgba(255,113,133,.25)!important;
+    border-radius:12px!important;
 }
 
 div[data-testid="stMetric"] {
-    background: linear-gradient(145deg,#321725,#1C0E17);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,.20);
+    background:linear-gradient(145deg,#321725,#1C0E17);
+    border:1px solid var(--border);
+    border-radius:18px;
+    padding:20px;
+    box-shadow:0 10px 30px rgba(0,0,0,.20);
 }
 
 div[data-testid="stMetricLabel"] {
-    color: #DCC3CC !important;
+    color:#DCC3CC!important;
 }
 
 div[data-testid="stMetricValue"] {
-    color: #FFFFFF !important;
-    font-weight: 800;
+    color:#FFFFFF!important;
+    font-weight:800;
 }
 
-.stButton > button,
-.stDownloadButton > button,
-.stFormSubmitButton > button,
-.stLinkButton > a {
-    background: linear-gradient(135deg,#E63959,#B91F43) !important;
-    color: #FFFFFF !important;
-    border: 1px solid rgba(255,150,165,.30) !important;
-    border-radius: 12px !important;
-    font-weight: 700 !important;
-    min-height: 44px;
-    transition: all .2s ease;
+.stButton>button,
+.stDownloadButton>button,
+.stFormSubmitButton>button,
+.stLinkButton>a {
+    background:linear-gradient(135deg,#E63959,#B91F43)!important;
+    color:#FFFFFF!important;
+    border:1px solid rgba(255,150,165,.30)!important;
+    border-radius:12px!important;
+    font-weight:700!important;
+    min-height:44px;
+    transition:all .2s ease;
 }
 
-.stButton > button:hover,
-.stDownloadButton > button:hover {
-    background: linear-gradient(135deg,#FF7185,#D52C50) !important;
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(230,57,89,.25);
+.stButton>button:hover,
+.stDownloadButton>button:hover {
+    background:linear-gradient(135deg,#FF7185,#D52C50)!important;
+    transform:translateY(-2px);
+    box-shadow:0 8px 25px rgba(230,57,89,.25);
 }
 
 button[data-baseweb="tab"] {
-    color: #EBD7DE !important;
-    font-weight: 700 !important;
+    color:#EBD7DE!important;
+    font-weight:700!important;
 }
 
 button[data-baseweb="tab"][aria-selected="true"] {
-    color: #FF8295 !important;
+    color:#FF8295!important;
 }
 
 div[data-testid="stFileUploader"] {
-    background: rgba(40,15,27,.65);
-    border: 1px dashed rgba(255,113,133,.4);
-    border-radius: 16px;
-    padding: 15px;
+    background:rgba(40,15,27,.65);
+    border:1px dashed rgba(255,113,133,.4);
+    border-radius:16px;
+    padding:15px;
 }
 
 div[data-testid="stAlert"] {
-    border-radius: 14px;
+    border-radius:14px;
 }
 
 hr {
-    border-color: rgba(255,113,133,.16) !important;
+    border-color:rgba(255,113,133,.16)!important;
 }
 
 div[data-testid="stExpander"] {
-    background: rgba(35,15,25,.75);
-    border: 1px solid var(--border);
-    border-radius: 14px;
+    background:rgba(35,15,25,.75);
+    border:1px solid var(--border);
+    border-radius:14px;
 }
 
 .hero {
-    padding: 36px;
-    border-radius: 25px;
+    padding:36px;
+    border-radius:25px;
     background:
-        radial-gradient(circle at 90% 10%,rgba(255,113,133,.24),transparent 35%),
-        linear-gradient(120deg,#401629,#21101B 75%);
-    border: 1px solid rgba(255,113,133,.25);
-    box-shadow: 0 20px 50px rgba(0,0,0,.22);
-    margin-bottom: 24px;
+    radial-gradient(circle at 90% 10%,rgba(255,113,133,.24),transparent 35%),
+    linear-gradient(120deg,#401629,#21101B 75%);
+    border:1px solid rgba(255,113,133,.25);
+    box-shadow:0 20px 50px rgba(0,0,0,.22);
+    margin-bottom:24px;
 }
 
 .hero h1 {
-    font-size: 38px !important;
-    margin: 10px 0 !important;
+    font-size:38px!important;
+    margin:10px 0!important;
 }
 
 .eyebrow {
-    color: #FF91A2;
-    font-size: 11px;
-    font-weight: 900;
-    letter-spacing: 2.5px;
-    text-transform: uppercase;
+    color:#FF91A2;
+    font-size:11px;
+    font-weight:900;
+    letter-spacing:2.5px;
+    text-transform:uppercase;
 }
 
 .muted {
-    color: #D4BBC4 !important;
-    font-size: 14px;
+    color:#D4BBC4!important;
+    font-size:14px;
 }
 
 .glass-card {
-    background: linear-gradient(145deg,rgba(66,26,43,.82),rgba(28,13,22,.90));
-    border: 1px solid rgba(255,113,133,.20);
-    border-radius: 20px;
-    padding: 23px;
-    min-height: 170px;
-    box-shadow: 0 12px 32px rgba(0,0,0,.18);
-    transition: .2s ease;
+    background:linear-gradient(145deg,rgba(66,26,43,.82),rgba(28,13,22,.90));
+    border:1px solid rgba(255,113,133,.20);
+    border-radius:20px;
+    padding:23px;
+    min-height:170px;
+    box-shadow:0 12px 32px rgba(0,0,0,.18);
+    transition:.2s ease;
 }
 
 .glass-card:hover {
-    border-color: rgba(255,113,133,.55);
-    transform: translateY(-3px);
+    border-color:rgba(255,113,133,.55);
+    transform:translateY(-3px);
 }
 
 .card-icon {
-    font-size: 30px;
-    margin-bottom: 12px;
+    font-size:30px;
+    margin-bottom:12px;
 }
 
 .card-title {
-    font-size: 17px;
-    color: white;
-    font-weight: 800;
-    margin-bottom: 7px;
+    font-size:17px;
+    color:white;
+    font-weight:800;
+    margin-bottom:7px;
 }
 
 .card-description {
-    color: #D4BBC4;
-    font-size: 13px;
-    line-height: 1.6;
+    color:#D4BBC4;
+    font-size:13px;
+    line-height:1.6;
 }
 
 .pill {
-    display: inline-block;
-    padding: 7px 13px;
-    background: rgba(230,57,89,.16);
-    color: #FFC1CC;
-    border: 1px solid rgba(255,113,133,.30);
-    border-radius: 30px;
-    font-size: 11px;
-    font-weight: 800;
+    display:inline-block;
+    padding:7px 13px;
+    background:rgba(230,57,89,.16);
+    color:#FFC1CC;
+    border:1px solid rgba(255,113,133,.30);
+    border-radius:30px;
+    font-size:11px;
+    font-weight:800;
 }
 
 .section-heading {
-    font-size: 21px;
-    font-weight: 800;
-    color: white;
-    margin: 26px 0 15px;
+    font-size:21px;
+    font-weight:800;
+    color:white;
+    margin:26px 0 15px;
 }
 
 .sidebar-brand {
-    padding: 12px 5px 25px;
+    padding:12px 5px 25px;
 }
 
 .sidebar-brand .brand-name {
-    font-size: 22px;
-    font-weight: 900;
-    color: white;
+    font-size:22px;
+    font-weight:900;
+    color:white;
 }
 
 .sidebar-brand .brand-sub {
-    color: #D2AEBB;
-    font-size: 12px;
-    margin-top: 5px;
+    color:#D2AEBB;
+    font-size:12px;
+    margin-top:5px;
 }
 
 [data-testid="stRadio"] label {
-    color: #F6E8ED !important;
-    font-weight: 600;
+    color:#F6E8ED!important;
+    font-weight:600;
 }
 
-[data-testid="stRadio"] > div {
-    gap: 7px;
+[data-testid="stRadio"]>div {
+    gap:7px;
 }
 
 [data-testid="stRadio"] label:hover {
-    color: #FF91A2 !important;
+    color:#FF91A2!important;
 }
 </style>
 """, unsafe_allow_html=True)
 
 # =====================================================
-# SECRETS AND CONNECTIONS
+# SECRETS
 # =====================================================
 def secret(name, default=""):
     try:
@@ -299,10 +302,78 @@ STREAMLIT_APP_URL = (
     "https://ai-3d-cartoon-story-studio-krkkof2f2ee4tkub2x7thr.streamlit.app/"
 )
 
-def get_supabase():
-    if SUPABASE_URL and SUPABASE_KEY:
-        return create_client(SUPABASE_URL, SUPABASE_KEY)
-    return None
+# =====================================================
+# PERSISTENT SUPABASE AUTH STORAGE
+# =====================================================
+AUTH_DB_PATH = "/tmp/story_studio_auth.sqlite3"
+
+def init_auth_database():
+    with sqlite3.connect(AUTH_DB_PATH, timeout=20) as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auth_storage (
+                storage_key TEXT PRIMARY KEY,
+                storage_value TEXT NOT NULL
+            )
+        """)
+        conn.commit()
+
+class SQLiteAuthStorage:
+    """
+    Stores Supabase PKCE verifier data outside Streamlit
+    Session State so it survives the OAuth redirect.
+    """
+
+    def get_item(self, key):
+        init_auth_database()
+
+        with sqlite3.connect(AUTH_DB_PATH, timeout=20) as conn:
+            row = conn.execute(
+                "SELECT storage_value FROM auth_storage WHERE storage_key=?",
+                (key,)
+            ).fetchone()
+
+        return row[0] if row else None
+
+    def set_item(self, key, value):
+        init_auth_database()
+
+        with sqlite3.connect(AUTH_DB_PATH, timeout=20) as conn:
+            conn.execute("""
+                INSERT INTO auth_storage(storage_key, storage_value)
+                VALUES(?,?)
+                ON CONFLICT(storage_key)
+                DO UPDATE SET storage_value=excluded.storage_value
+            """, (key, value))
+            conn.commit()
+
+    def remove_item(self, key):
+        init_auth_database()
+
+        with sqlite3.connect(AUTH_DB_PATH, timeout=20) as conn:
+            conn.execute(
+                "DELETE FROM auth_storage WHERE storage_key=?",
+                (key,)
+            )
+            conn.commit()
+
+# =====================================================
+# SUPABASE CONNECTION
+# =====================================================
+def get_supabase(storage_key):
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return None
+
+    options = ClientOptions(
+        flow_type="pkce",
+        storage=SQLiteAuthStorage(),
+        storage_key=storage_key
+    )
+
+    return create_client(
+        SUPABASE_URL,
+        SUPABASE_KEY,
+        options=options
+    )
 
 def get_gemini():
     if not GEMINI_API_KEY:
@@ -327,18 +398,25 @@ defaults = {
     "last_voice": None,
     "last_music": None,
     "oauth_url": None,
-    "oauth_flow_id": None
+    "oauth_flow_id": None,
+    "supabase_storage_key": None
 }
 
 for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
-# Separate Supabase client for each Streamlit session
-if "sb_client" not in st.session_state:
-    st.session_state.sb_client = get_supabase()
+# Read OAuth storage key from callback URL.
+callback_storage_key = st.query_params.get("sb_storage_key")
 
-sb = st.session_state.sb_client
+if callback_storage_key:
+    st.session_state.supabase_storage_key = callback_storage_key
+
+if not st.session_state.supabase_storage_key:
+    st.session_state.supabase_storage_key = uuid.uuid4().hex
+
+# Create Supabase client using the same storage key.
+sb = get_supabase(st.session_state.supabase_storage_key)
 
 # =====================================================
 # AUTH AND CREDITS
@@ -402,12 +480,55 @@ def save_user_session(user, session):
     st.session_state.access_token = session.access_token
     st.session_state.refresh_token = session.refresh_token
 
+# =====================================================
+# OAUTH URL HELPERS
+# =====================================================
+def build_callback_url(storage_key, flow_id=None):
+    params = {
+        "sb_storage_key": storage_key
+    }
+
+    if flow_id:
+        params["sb_flow_id"] = str(flow_id)
+
+    return STREAMLIT_APP_URL + "?" + urllib.parse.urlencode(params)
+
+def update_oauth_redirect(oauth_url, callback_url):
+    """
+    Changes the nested redirect_to URL returned by Supabase
+    so the callback receives the storage key and flow ID.
+    """
+
+    parsed = urllib.parse.urlparse(oauth_url)
+    query = urllib.parse.parse_qs(parsed.query)
+
+    query["redirect_to"] = [callback_url]
+
+    new_query = urllib.parse.urlencode(
+        query,
+        doseq=True
+    )
+
+    return urllib.parse.urlunparse((
+        parsed.scheme,
+        parsed.netloc,
+        parsed.path,
+        parsed.params,
+        new_query,
+        parsed.fragment
+    ))
+
+# =====================================================
+# LOGIN SCREEN
+# =====================================================
 def login_screen():
     st.markdown("""
     <div class="hero">
         <div class="eyebrow">YOUR CREATIVE WORKSPACE</div>
         <h1>AI Story Studio 🎬</h1>
-        <p class="muted">Create stories, characters, scenes, voiceovers and videos in one place.</p>
+        <p class="muted">
+            Create stories, characters, scenes, voiceovers and videos in one place.
+        </p>
         <span class="pill">PREMIUM CREATOR EDITION</span>
     </div>
     """, unsafe_allow_html=True)
@@ -431,14 +552,34 @@ def login_screen():
             key="google_login"
         ):
             try:
-                oauth_res = sb.auth.sign_in_with_oauth({
+                # A fresh storage key for every OAuth flow.
+                storage_key = uuid.uuid4().hex
+
+                st.session_state.supabase_storage_key = storage_key
+
+                oauth_client = get_supabase(storage_key)
+
+                oauth_res = oauth_client.auth.sign_in_with_oauth({
                     "provider": "google",
                     "options": {
                         "redirect_to": STREAMLIT_APP_URL
                     }
                 })
 
-                st.session_state.oauth_url = oauth_res.url
+                flow_id = getattr(oauth_res, "flow_id", None)
+
+                st.session_state.oauth_flow_id = flow_id
+
+                callback_url = build_callback_url(
+                    storage_key,
+                    flow_id
+                )
+
+                st.session_state.oauth_url = update_oauth_redirect(
+                    oauth_res.url,
+                    callback_url
+                )
+
                 st.rerun()
 
             except Exception as e:
@@ -521,17 +662,34 @@ def login_screen():
 # GOOGLE OAUTH CALLBACK
 # =====================================================
 google_code = st.query_params.get("code")
-oauth_error = st.query_params.get("error_description")
+oauth_error = (
+    st.query_params.get("error_description")
+    or st.query_params.get("error")
+)
 
 if oauth_error:
     st.error(f"Google Login Error: {oauth_error}")
+    st.session_state.oauth_url = None
     st.query_params.clear()
 
 elif google_code and sb and not st.session_state.auth_user:
     try:
-        oauth_result = sb.auth.exchange_code_for_session({
-            "auth_code": google_code
-        })
+        flow_id = st.query_params.get("sb_flow_id")
+
+        if flow_id:
+            try:
+                oauth_result = sb.auth.exchange_code_for_session(
+                    {"auth_code": google_code},
+                    flow_id=flow_id
+                )
+            except TypeError:
+                oauth_result = sb.auth.exchange_code_for_session({
+                    "auth_code": google_code
+                })
+        else:
+            oauth_result = sb.auth.exchange_code_for_session({
+                "auth_code": google_code
+            })
 
         save_user_session(
             oauth_result.user,
@@ -539,14 +697,23 @@ elif google_code and sb and not st.session_state.auth_user:
         )
 
         st.session_state.oauth_url = None
+        st.session_state.oauth_flow_id = None
+
         st.query_params.clear()
 
         load_credits()
         st.rerun()
 
     except Exception as e:
-        st.query_params.clear()
+        st.session_state.oauth_url = None
         st.error(f"Google Login Failed: {e}")
+
+        st.info(
+            "Please start Google Login again. "
+            "The previous authorization code may have expired."
+        )
+
+        st.query_params.clear()
 
 if not st.session_state.auth_user:
     login_screen()
