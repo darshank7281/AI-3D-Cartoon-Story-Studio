@@ -1,5 +1,6 @@
+
 import streamlit as st
-import os, io, asyncio, tempfile, subprocess
+import os, io, asyncio, tempfile, subprocess, html
 from datetime import datetime
 import numpy as np
 import edge_tts
@@ -121,7 +122,8 @@ div[data-testid="stMetricValue"] {
 
 .stButton > button,
 .stDownloadButton > button,
-.stFormSubmitButton > button {
+.stFormSubmitButton > button,
+.stLinkButton > a {
     background: linear-gradient(135deg,#E63959,#B91F43) !important;
     color: #FFFFFF !important;
     border: 1px solid rgba(255,150,165,.30) !important;
@@ -276,7 +278,6 @@ div[data-testid="stExpander"] {
 [data-testid="stRadio"] label:hover {
     color: #FF91A2 !important;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -294,7 +295,10 @@ GEMINI_MODEL = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SUPABASE_URL = secret("SUPABASE_URL")
 SUPABASE_KEY = secret("SUPABASE_KEY")
 
-@st.cache_resource
+STREAMLIT_APP_URL = (
+    "https://ai-3d-cartoon-story-studio-krkkof2f2ee4tkub2x7thr.streamlit.app/"
+)
+
 def get_supabase():
     if SUPABASE_URL and SUPABASE_KEY:
         return create_client(SUPABASE_URL, SUPABASE_KEY)
@@ -304,8 +308,6 @@ def get_gemini():
     if not GEMINI_API_KEY:
         return None
     return genai.Client(api_key=GEMINI_API_KEY)
-
-sb = get_supabase()
 
 # =====================================================
 # SESSION STATE
@@ -323,12 +325,20 @@ defaults = {
     "joined_video": None,
     "final_video": None,
     "last_voice": None,
-    "last_music": None
+    "last_music": None,
+    "oauth_url": None,
+    "oauth_flow_id": None
 }
 
 for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
+
+# Separate Supabase client for each Streamlit session
+if "sb_client" not in st.session_state:
+    st.session_state.sb_client = get_supabase()
+
+sb = st.session_state.sb_client
 
 # =====================================================
 # AUTH AND CREDITS
@@ -345,29 +355,52 @@ def restore_session():
 
 def load_credits():
     restore_session()
+
     if not sb or not st.session_state.auth_user:
         return
+
     try:
         result = sb.table("profiles").select("credits").eq(
             "user_id", st.session_state.auth_user["id"]
         ).single().execute()
+
         st.session_state.credits = result.data.get("credits", 0)
+
     except Exception:
         pass
 
 def spend_credits(amount):
     restore_session()
+
     if not sb or not st.session_state.auth_user:
         st.error("Please login first.")
         return False
+
     try:
-        result = sb.rpc("spend_credits", {"amount": int(amount)}).execute()
+        result = sb.rpc(
+            "spend_credits",
+            {"amount": int(amount)}
+        ).execute()
+
         st.session_state.credits = result.data
         return True
+
     except Exception as e:
         st.error(f"Credit deduction failed: {e}")
         load_credits()
         return False
+
+def save_user_session(user, session):
+    metadata = getattr(user, "user_metadata", None) or {}
+
+    st.session_state.auth_user = {
+        "id": user.id,
+        "email": user.email,
+        "user_metadata": metadata
+    }
+
+    st.session_state.access_token = session.access_token
+    st.session_state.refresh_token = session.refresh_token
 
 def login_screen():
     st.markdown("""
@@ -386,7 +419,40 @@ def login_screen():
     left, center, right = st.columns([1, 1.5, 1])
 
     with center:
-        st.markdown('<div class="section-heading">Welcome back</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-heading">Welcome back</div>',
+            unsafe_allow_html=True
+        )
+
+        # GOOGLE LOGIN
+        if st.button(
+            "🌐 Continue with Google",
+            use_container_width=True,
+            key="google_login"
+        ):
+            try:
+                oauth_res = sb.auth.sign_in_with_oauth({
+                    "provider": "google",
+                    "options": {
+                        "redirect_to": STREAMLIT_APP_URL
+                    }
+                })
+
+                st.session_state.oauth_url = oauth_res.url
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"Google Login Error: {e}")
+
+        if st.session_state.oauth_url:
+            st.link_button(
+                "Continue to Google Account →",
+                st.session_state.oauth_url,
+                use_container_width=True
+            )
+
+        st.markdown("---")
+        st.markdown("##### Or login using email")
 
         tab1, tab2 = st.tabs(["Login", "Create Account"])
 
@@ -394,7 +460,11 @@ def login_screen():
             with st.form("login_form"):
                 email = st.text_input("Email address")
                 password = st.text_input("Password", type="password")
-                submit = st.form_submit_button("Login to Studio", use_container_width=True)
+
+                submit = st.form_submit_button(
+                    "Login to Studio",
+                    use_container_width=True
+                )
 
             if submit:
                 try:
@@ -402,22 +472,31 @@ def login_screen():
                         "email": email,
                         "password": password
                     })
-                    st.session_state.auth_user = {
-                        "id": res.user.id,
-                        "email": res.user.email
-                    }
-                    st.session_state.access_token = res.session.access_token
-                    st.session_state.refresh_token = res.session.refresh_token
+
+                    save_user_session(res.user, res.session)
                     load_credits()
                     st.rerun()
+
                 except Exception as e:
                     st.error(f"Login failed: {e}")
 
         with tab2:
             with st.form("signup_form"):
-                email2 = st.text_input("Email address", key="signup_email")
-                password2 = st.text_input("Password", type="password", key="signup_password")
-                submit2 = st.form_submit_button("Create Account", use_container_width=True)
+                email2 = st.text_input(
+                    "Email address",
+                    key="signup_email"
+                )
+
+                password2 = st.text_input(
+                    "Password",
+                    type="password",
+                    key="signup_password"
+                )
+
+                submit2 = st.form_submit_button(
+                    "Create Account",
+                    use_container_width=True
+                )
 
             if submit2:
                 try:
@@ -425,19 +504,49 @@ def login_screen():
                         "email": email2,
                         "password": password2
                     })
+
                     if res.session:
-                        st.session_state.auth_user = {
-                            "id": res.user.id,
-                            "email": res.user.email
-                        }
-                        st.session_state.access_token = res.session.access_token
-                        st.session_state.refresh_token = res.session.refresh_token
+                        save_user_session(res.user, res.session)
                         load_credits()
                         st.rerun()
                     else:
-                        st.success("Account created. Confirm your email, then login.")
+                        st.success(
+                            "Account created. Confirm your email, then login."
+                        )
+
                 except Exception as e:
                     st.error(f"Signup failed: {e}")
+
+# =====================================================
+# GOOGLE OAUTH CALLBACK
+# =====================================================
+google_code = st.query_params.get("code")
+oauth_error = st.query_params.get("error_description")
+
+if oauth_error:
+    st.error(f"Google Login Error: {oauth_error}")
+    st.query_params.clear()
+
+elif google_code and sb and not st.session_state.auth_user:
+    try:
+        oauth_result = sb.auth.exchange_code_for_session({
+            "auth_code": google_code
+        })
+
+        save_user_session(
+            oauth_result.user,
+            oauth_result.session
+        )
+
+        st.session_state.oauth_url = None
+        st.query_params.clear()
+
+        load_credits()
+        st.rerun()
+
+    except Exception as e:
+        st.query_params.clear()
+        st.error(f"Google Login Failed: {e}")
 
 if not st.session_state.auth_user:
     login_screen()
@@ -458,28 +567,34 @@ def add_project(title, kind, content):
 
 def gemini_text(prompt):
     client = get_gemini()
+
     if not client:
         st.error("GEMINI_API_KEY missing in Streamlit Secrets.")
         return None
+
     try:
         response = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=prompt
         )
         return response.text
+
     except Exception as e:
         st.error(f"Gemini error: {e}")
         return None
 
 def run_ffmpeg(args):
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
     result = subprocess.run(
         [ffmpeg] + args,
         capture_output=True,
         text=True
     )
+
     if result.returncode != 0:
         raise RuntimeError(result.stderr[-2500:])
+
     return result
 
 def generate_voice(text, voice):
@@ -487,13 +602,18 @@ def generate_voice(text, voice):
         communicate = edge_tts.Communicate(text, voice)
         await communicate.save(path)
 
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3")
+    tmp = tempfile.NamedTemporaryFile(
+        delete=False,
+        suffix=".mp3"
+    )
     tmp.close()
 
     try:
         asyncio.run(make(tmp.name))
+
         with open(tmp.name, "rb") as f:
             return f.read()
+
     finally:
         if os.path.exists(tmp.name):
             os.unlink(tmp.name)
@@ -509,18 +629,29 @@ def make_music(mood, seconds=60):
 
     a, b = rates.get(mood, (220, 330))
     sr = 44100
-    t = np.linspace(0, seconds, int(sr * seconds), endpoint=False)
+
+    t = np.linspace(
+        0,
+        seconds,
+        int(sr * seconds),
+        endpoint=False
+    )
 
     wave_data = (
         0.10 * np.sin(2 * np.pi * a * t)
         + 0.06 * np.sin(2 * np.pi * b * t)
     )
 
-    fade = np.minimum(1, np.minimum(t / 2, (seconds - t) / 2))
+    fade = np.minimum(
+        1,
+        np.minimum(t / 2, (seconds - t) / 2)
+    )
+
     wave_data = np.clip(wave_data * fade, -1, 1)
     pcm = (wave_data * 32767).astype(np.int16)
 
     import wave as wavemod
+
     buf = io.BytesIO()
 
     with wavemod.open(buf, "wb") as wf:
@@ -556,6 +687,7 @@ def video_merge(uploaded_files):
         paths.append(out)
 
     listing = os.path.join(temp_dir, "list.txt")
+
     with open(listing, "w") as f:
         for path in paths:
             f.write(f"file '{path}'\n")
@@ -578,18 +710,21 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
         f.write(video_bytes)
 
     inputs = ["-y", "-i", vp]
-    audio_index = 1
 
     if voice_bytes:
         ap = os.path.join(td, "voice.mp3")
+
         with open(ap, "wb") as f:
             f.write(voice_bytes)
+
         inputs += ["-i", ap]
 
     if music_bytes:
         mp = os.path.join(td, "music.wav")
+
         with open(mp, "wb") as f:
             f.write(music_bytes)
+
         inputs += ["-stream_loop", "-1", "-i", mp]
 
     out = os.path.join(td, "final.mp4")
@@ -602,16 +737,19 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
             "-map", "0:v", "-map", "[a]",
             "-c:v", "copy", "-c:a", "aac", "-shortest", out
         ]
+
     elif voice_bytes:
         args = inputs + [
             "-map", "0:v", "-map", "1:a",
             "-c:v", "copy", "-c:a", "aac", "-shortest", out
         ]
+
     elif music_bytes:
         args = inputs + [
             "-map", "0:v", "-map", "1:a",
             "-c:v", "copy", "-c:a", "aac", "-shortest", out
         ]
+
     else:
         return video_bytes
 
@@ -619,6 +757,24 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
 
     with open(out, "rb") as f:
         return f.read()
+
+# =====================================================
+# USER PROFILE DATA
+# =====================================================
+user = st.session_state.auth_user
+metadata = user.get("user_metadata", {}) or {}
+
+avatar_url = (
+    metadata.get("avatar_url")
+    or metadata.get("picture")
+)
+
+display_name = (
+    metadata.get("full_name")
+    or metadata.get("name")
+    or metadata.get("given_name")
+    or "Creator"
+)
 
 # =====================================================
 # NAVIGATION
@@ -656,7 +812,10 @@ with st.sidebar:
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="eyebrow">MAIN MENU</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="eyebrow">MAIN MENU</div>',
+        unsafe_allow_html=True
+    )
 
     page = st.radio(
         "Navigation",
@@ -669,8 +828,18 @@ with st.sidebar:
     st.session_state.page = page
 
     st.markdown("---")
-    st.markdown('<div class="eyebrow">YOUR ACCOUNT</div>', unsafe_allow_html=True)
-    st.write(st.session_state.auth_user.get("email", "User"))
+    st.markdown(
+        '<div class="eyebrow">YOUR ACCOUNT</div>',
+        unsafe_allow_html=True
+    )
+
+    if avatar_url:
+        st.image(avatar_url, width=65)
+    else:
+        st.markdown("### 👤")
+
+    st.write(display_name)
+
     st.markdown(
         f'<div class="pill">💎 {st.session_state.credits} CREDITS AVAILABLE</div>',
         unsafe_allow_html=True
@@ -680,11 +849,18 @@ with st.sidebar:
 
     if st.button("↪ Log out", use_container_width=True):
         try:
+            restore_session()
             sb.auth.sign_out()
         except Exception:
             pass
 
-        for key in ["auth_user", "access_token", "refresh_token"]:
+        for key in [
+            "auth_user",
+            "access_token",
+            "refresh_token",
+            "oauth_url",
+            "oauth_flow_id"
+        ]:
             st.session_state[key] = None
 
         st.session_state.credits = 0
@@ -821,8 +997,10 @@ elif page == "AI Story":
 
             if not topic.strip():
                 st.warning("Please enter a story topic.")
+
             elif st.session_state.credits < 2:
                 st.error("Not enough credits.")
+
             else:
                 prompt = f"""
                 Write a compelling {duration} {language} story for {audience}.
@@ -876,8 +1054,10 @@ elif page == "Character Studio":
 
         if not story_input.strip():
             st.warning("Paste a story first.")
+
         elif st.session_state.credits < 2:
             st.error("Not enough credits.")
+
         else:
             prompt = f"""
             Analyze this story and create a detailed character bible.
@@ -950,8 +1130,10 @@ elif page == "Scene Studio":
 
         if not source.strip():
             st.warning("Paste your story first.")
+
         elif st.session_state.credits < 3:
             st.error("Not enough credits.")
+
         else:
             prompt = f"""
             Convert this story into a complete scene-by-scene video production script.
@@ -1019,8 +1201,10 @@ elif page == "Voice Studio":
 
         if not narration.strip():
             st.warning("Enter narration text.")
+
         elif st.session_state.credits < 1:
             st.error("Not enough credits.")
+
         else:
             try:
                 with st.spinner("Generating voice..."):
@@ -1065,6 +1249,7 @@ elif page == "Music Studio":
 
         if st.session_state.credits < 1:
             st.error("Not enough credits.")
+
         else:
             with st.spinner("Creating background audio..."):
                 music = make_music(mood, length)
@@ -1101,8 +1286,10 @@ elif page == "Video Studio":
 
         if not uploads:
             st.warning("Upload at least one video clip.")
+
         elif st.session_state.credits < 2:
             st.error("Not enough credits.")
+
         else:
             try:
                 with st.spinner("Joining clips in 1080p..."):
@@ -1200,19 +1387,53 @@ elif page == "My Projects":
 elif page == "My Profile":
 
     st.title("👤 My Profile")
-    st.caption("Your account and credit information.")
+    st.caption("Your Creator Account")
 
-    st.markdown("""
-    <div class="glass-card">
-        <div class="eyebrow">ACCOUNT INFORMATION</div>
-        <div class="card-title">Your Creator Account</div>
-    </div>
-    """, unsafe_allow_html=True)
+    user = st.session_state.auth_user
+    metadata = user.get("user_metadata", {}) or {}
 
-    st.write("**Email address**")
-    st.write(st.session_state.auth_user.get("email", ""))
+    avatar_url = (
+        metadata.get("avatar_url")
+        or metadata.get("picture")
+    )
 
-    st.metric("Available Credits", st.session_state.credits)
+    display_name = (
+        metadata.get("full_name")
+        or metadata.get("name")
+        or metadata.get("given_name")
+        or "Creator"
+    )
+
+    st.markdown("---")
+
+    col1, col2 = st.columns([1, 3])
+
+    with col1:
+        if avatar_url:
+            st.image(avatar_url, width=130)
+        else:
+            st.markdown("### 👤")
+            st.caption("Profile photo unavailable")
+
+    with col2:
+        st.subheader(display_name)
+
+        if avatar_url:
+            st.caption("Google Creator Account")
+        else:
+            st.caption("Creator Account")
+
+        st.markdown(
+            '<span class="pill">✓ ACCOUNT ACTIVE</span>',
+            unsafe_allow_html=True
+        )
+
+    st.markdown("---")
+
+    st.metric(
+        "Available Credits",
+        st.session_state.credits
+    )
 
     st.markdown("### Credit Usage")
 
