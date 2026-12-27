@@ -14,7 +14,7 @@ from supabase.client import ClientOptions
 # =========================================================
 st.set_page_config(
     page_title="AI 3D Cartoon Story Studio",
-    page_icon="app_favicon.png",
+    page_icon="🎬",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -56,6 +56,16 @@ div[data-testid="stAlert"]{border-radius:14px}hr{border-color:rgba(255,70,116,.2
 .quick-card{min-height:102px;padding:18px 17px;background:linear-gradient(120deg,rgba(128,14,54,.78),rgba(42,7,23,.92));border:1px solid rgba(255,69,118,.58);border-radius:18px;box-shadow:0 9px 25px rgba(0,0,0,.2)}
 .quick-card h4{font-size:17px;margin:0 0 5px}.quick-card p{font-size:12px;margin:0;color:#E5C9D2}
 .project-card{background:linear-gradient(110deg,rgba(61,18,37,.82),rgba(31,8,20,.9));border:1px solid rgba(255,91,133,.24);border-radius:18px;padding:18px 20px;margin:8px 0}
+
+.brand-logo{text-align:center;padding:10px 4px 22px;color:#fff}
+.brand-mark{width:76px;height:76px;margin:0 auto 10px;border-radius:24px;
+background:linear-gradient(145deg,#ff315f,#a40035);display:flex;align-items:center;
+justify-content:center;font-size:42px;font-weight:900;box-shadow:0 0 24px #ff174766,
+inset 0 1px 8px #ffffff55;border:1px solid #ff7898}
+.brand-title{font-size:18px;font-weight:900;letter-spacing:.5px}
+.brand-subtitle{font-size:13px;font-weight:800;letter-spacing:2px}
+.brand-edition{display:inline-block;margin-top:9px;padding:4px 12px;border-radius:20px;
+background:#a50d3d;color:#fff;font-size:10px;font-weight:800;letter-spacing:1px}
 </style>
 """, unsafe_allow_html=True)
 
@@ -355,7 +365,17 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
 # =========================================================
 pages = ["Dashboard","AI Story","Character Studio","Scene Studio","Voice Studio","Music Studio","Video Studio","My Projects","My Profile"]
 with st.sidebar:
-    st.image("app_logo.png", use_container_width=True)
+    logo_path = os.path.join(os.path.dirname(__file__), "app_logo.png")
+    if os.path.exists(logo_path):
+        st.image(logo_path, use_container_width=True)
+    else:
+        st.markdown(
+            '<div class="brand-logo"><div class="brand-mark">▶</div>'
+            '<div class="brand-title">AI 3D CARTOON</div>'
+            '<div class="brand-subtitle">STORY STUDIO</div>'
+            '<div class="brand-edition">RUBY EDITION</div></div>',
+            unsafe_allow_html=True
+        )
     sidebar_profile = st.session_state.auth_user or {}
     sidebar_metadata = sidebar_profile.get("user_metadata") or {}
     sidebar_avatar = sidebar_metadata.get("avatar_url") or sidebar_metadata.get("picture") or sidebar_metadata.get("photo_url")
