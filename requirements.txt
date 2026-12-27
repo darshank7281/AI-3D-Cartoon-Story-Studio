@@ -1,9 +1,6 @@
-
-
 streamlit
 google-genai
 edge-tts
 numpy
 imageio-ffmpeg
-supabase
-
+supabase>=2.8,<3
