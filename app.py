@@ -1,5 +1,5 @@
 import streamlit as st
-import os, io, asyncio, tempfile, subprocess, sqlite3, uuid
+import os, io, asyncio, tempfile, subprocess, uuid
 from urllib.parse import urlparse, urlunparse, parse_qs, urlencode
 from datetime import datetime
 import numpy as np
@@ -116,35 +116,19 @@ GEMINI_MODEL = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SUPABASE_URL = secret("SUPABASE_URL")
 SUPABASE_KEY = secret("SUPABASE_KEY")
 
-class SQLiteAuthStorage:
-    """Shared PKCE storage for Supabase OAuth across Streamlit reruns."""
-    def __init__(self, namespace):
-        self.namespace = namespace
-        self.db_path = "/tmp/story_studio_auth.sqlite3"
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS auth_storage_v2 (namespace TEXT NOT NULL, item_key TEXT NOT NULL, value TEXT, PRIMARY KEY(namespace,item_key))")
+@st.cache_resource(show_spinner=False)
+def get_supabase(namespace, supabase_url, supabase_key):
+    """Keep one PKCE-capable Supabase client per browser OAuth session.
 
-    def get_item(self, key):
-        with sqlite3.connect(self.db_path) as conn:
-            row = conn.execute("SELECT value FROM auth_storage_v2 WHERE namespace=? AND item_key=?", (self.namespace, key)).fetchone()
-        return row[0] if row else None
-
-    def set_item(self, key, value):
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute("INSERT OR REPLACE INTO auth_storage_v2(namespace,item_key,value) VALUES(?,?,?)", (self.namespace, key, value))
-
-    def remove_item(self, key):
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute("DELETE FROM auth_storage_v2 WHERE namespace=? AND item_key=?", (self.namespace, key))
-
-
-def get_supabase():
-    if not SUPABASE_URL or not SUPABASE_KEY:
+    Streamlit reruns the script many times. cache_resource keeps this exact
+    client (and its in-memory PKCE verifier) alive across those reruns.
+    The namespace comes back in the OAuth redirect URL, so each browser
+    session gets its own isolated cached client.
+    """
+    if not supabase_url or not supabase_key:
         return None
-    if "sb_namespace" not in st.session_state:
-        st.session_state.sb_namespace = str(uuid.uuid4())
-    options = ClientOptions(flow_type="pkce", storage=SQLiteAuthStorage(st.session_state.sb_namespace))
-    return create_client(SUPABASE_URL, SUPABASE_KEY, options=options)
+    options = ClientOptions(flow_type="pkce")
+    return create_client(supabase_url, supabase_key, options=options)
 
 def get_gemini():
     if not GEMINI_API_KEY:
@@ -165,7 +149,7 @@ if "scenes" not in st.session_state: st.session_state.scenes = ""
 if "sb_namespace" not in st.session_state:
     st.session_state.sb_namespace = st.query_params.get("sb_session", str(uuid.uuid4()))
 st.query_params["sb_session"] = st.session_state.sb_namespace
-sb = get_supabase()
+sb = get_supabase(st.session_state.sb_namespace, SUPABASE_URL, SUPABASE_KEY)
 
 
 def save_auth_user(user, session):
@@ -240,10 +224,23 @@ def login_screen():
 
     if st.button("Continue with Google", use_container_width=True):
         try:
-            callback_url = "https://ai-3d-cartoon-story-studio-krkkof2f2ee4tkub2x7thr.streamlit.app/"
-            result = sb.auth.sign_in_with_oauth({"provider": "google", "options": {"redirect_to": callback_url}})
+            base_callback = "https://ai-3d-cartoon-story-studio-krkkof2f2ee4tkub2x7thr.streamlit.app/"
+            callback_parts = urlparse(base_callback)
+            callback_query = parse_qs(callback_parts.query)
+            callback_query["sb_session"] = [st.session_state.sb_namespace]
+            callback_url = urlunparse(callback_parts._replace(
+                query=urlencode(callback_query, doseq=True)
+            ))
+
+            result = sb.auth.sign_in_with_oauth({
+                "provider": "google",
+                "options": {"redirect_to": callback_url}
+            })
             oauth_url = result.url
             flow_id = getattr(result, "flow_id", None)
+
+            # Supabase Python returns the flow id separately. Put it on the
+            # final app redirect so the callback selects the matching verifier.
             if flow_id:
                 parsed = urlparse(oauth_url)
                 query = parse_qs(parsed.query)
@@ -251,12 +248,16 @@ def login_screen():
                 target = urlparse(redirect_to)
                 target_q = parse_qs(target.query)
                 target_q["sb_session"] = [st.session_state.sb_namespace]
-                target_q["sb_flow_id"] = [flow_id]
-                redirect_to = urlunparse(target._replace(query=urlencode(target_q, doseq=True)))
+                target_q["sb_flow_id"] = [str(flow_id)]
+                redirect_to = urlunparse(target._replace(
+                    query=urlencode(target_q, doseq=True)
+                ))
                 query["redirect_to"] = [redirect_to]
-                oauth_url = urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
-            st.markdown(f'<meta http-equiv="refresh" content="0;url={oauth_url}">', unsafe_allow_html=True)
-            st.link_button("Open Google Login", oauth_url, use_container_width=True)
+                oauth_url = urlunparse(parsed._replace(
+                    query=urlencode(query, doseq=True)
+                ))
+
+            st.link_button("Continue to Google", oauth_url, use_container_width=True)
         except Exception as e:
             st.error(f"Google Login Failed: {e}")
 
@@ -409,6 +410,9 @@ with st.sidebar:
         except Exception: pass
         for k in ["auth_user","access_token","refresh_token"]: st.session_state[k]=None
         st.session_state.credits=0
+        st.session_state.sb_namespace = str(uuid.uuid4())
+        st.query_params.clear()
+        st.query_params["sb_session"] = st.session_state.sb_namespace
         st.rerun()
 
 # Top bar
