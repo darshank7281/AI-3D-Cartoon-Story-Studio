@@ -23,6 +23,107 @@ st.set_page_config(
     layout="wide"
 )
 
+# =====================================
+# PROFESSIONAL DARK UI
+# =====================================
+st.markdown("""
+<style>
+
+/* Main background */
+.stApp {
+    background: #0b0d12;
+    color: #f1f5f9;
+}
+
+/* Main content width and spacing */
+.block-container {
+    max-width: 1250px;
+    padding-top: 2rem;
+    padding-bottom: 5rem;
+}
+
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background: #11141c;
+    border-right: 1px solid #252a36;
+}
+
+[data-testid="stSidebar"] * {
+    color: #e5e7eb;
+}
+
+/* Headings */
+h1, h2, h3 {
+    color: #f8fafc !important;
+    font-weight: 650 !important;
+}
+
+/* Paragraphs */
+p, label, .stMarkdown {
+    color: #cbd5e1;
+}
+
+/* Inputs */
+.stTextInput input,
+.stTextArea textarea,
+.stSelectbox div[data-baseweb="select"] {
+    background: #171b25 !important;
+    color: #ffffff !important;
+    border: 1px solid #303747 !important;
+    border-radius: 10px !important;
+}
+
+/* Buttons */
+.stButton button,
+.stDownloadButton button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 0.65rem 1rem;
+    font-weight: 600;
+    transition: 0.2s;
+}
+
+.stButton button:hover,
+.stDownloadButton button:hover {
+    background: #1d4ed8;
+    color: white;
+    border: none;
+}
+
+/* Cards and containers */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: #121722;
+    border: 1px solid #252d3b;
+    border-radius: 14px;
+}
+
+/* Dividers */
+hr {
+    border-color: #252a36;
+}
+
+/* Metrics */
+[data-testid="stMetric"] {
+    background: #171b25;
+    border: 1px solid #303747;
+    padding: 14px;
+    border-radius: 12px;
+}
+
+/* Hide Streamlit branding */
+#MainMenu {
+    visibility: hidden;
+}
+
+footer {
+    visibility: hidden;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
 
 # =====================================
 # 2. SUPABASE CONNECTION
