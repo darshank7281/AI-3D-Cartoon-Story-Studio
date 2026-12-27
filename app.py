@@ -1,5 +1,5 @@
 import streamlit as st
-import os, io, asyncio, tempfile, subprocess, uuid, base64
+import os, io, asyncio, tempfile, subprocess, uuid, base64, time
 from urllib.parse import urlparse, urlunparse, parse_qs, urlencode
 from datetime import datetime
 import numpy as np
@@ -83,6 +83,7 @@ def secret(name, default=""):
 
 GEMINI_API_KEY = secret("GEMINI_API_KEY")
 GEMINI_MODEL = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_FALLBACK_MODEL = secret("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
 SUPABASE_URL = secret("SUPABASE_URL")
 SUPABASE_KEY = secret("SUPABASE_KEY")
 
@@ -372,12 +373,44 @@ def gemini_text(prompt):
     if not client:
         st.error("GEMINI_API_KEY missing in Streamlit Secrets.")
         return None
-    try:
-        response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-        return response.text
-    except Exception as e:
-        st.error(f"Gemini error: {e}. Check GEMINI_MODEL in Streamlit Secrets.")
-        return None
+
+    # A 503 usually means temporary model capacity pressure, not a wrong API key.
+    models_to_try = [GEMINI_MODEL]
+    if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
+        models_to_try.append(GEMINI_FALLBACK_MODEL)
+
+    last_error = None
+    for model_name in models_to_try:
+        for attempt in range(3):
+            try:
+                response = client.models.generate_content(model=model_name, contents=prompt)
+                result = getattr(response, "text", None)
+                if result:
+                    return result
+                st.error("Gemini returned an empty response. Please try again.")
+                return None
+            except Exception as e:
+                last_error = e
+                error_text = str(e).lower()
+                is_temporary = any(term in error_text for term in (
+                    "503", "unavailable", "high demand", "429", "resource_exhausted",
+                    "rate limit", "too many requests", "500", "internal"
+                ))
+                if is_temporary and attempt < 2:
+                    time.sleep(2 ** attempt)  # wait 1s, then 2s before retry
+                    continue
+                if is_temporary:
+                    break  # try the fallback model
+                st.error(f"Gemini request failed using model '{model_name}': {e}")
+                return None
+
+    st.error(
+        "Gemini is temporarily busy or unavailable on the selected models. "
+        "Please wait 1–2 minutes and try again. This 503 error does not normally "
+        "mean your API key or Streamlit Secrets are incorrect. "
+        f"Last error: {last_error}"
+    )
+    return None
 
 def run_ffmpeg(args):
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
