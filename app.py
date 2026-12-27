@@ -142,7 +142,9 @@ try:
         st.sidebar.warning("Credit profile not found.")
 
 except Exception as e:
-    st.sidebar.error(f"Could not load credits: {e}")
+    st.sidebar.error(
+        f"Could not load credits: {e}"
+    )
     st.stop()
 
 if st.sidebar.button("Logout"):
