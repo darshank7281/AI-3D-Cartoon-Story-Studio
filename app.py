@@ -1,21 +1,15 @@
 
 import streamlit as st
-import os
-import io
-import re
-import wave
-import asyncio
-import tempfile
-import subprocess
+import os, io, wave, asyncio, tempfile, subprocess, html
 import numpy as np
 import edge_tts
 import imageio_ffmpeg
 from google import genai
 from supabase import create_client
 
-# =========================================
+# ==================================================
 # PAGE CONFIG
-# =========================================
+# ==================================================
 st.set_page_config(
     page_title="Story Studio AI",
     page_icon="🎬",
@@ -23,115 +17,246 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# =========================================
-# PREMIUM DARK UI
-# =========================================
+# ==================================================
+# PREMIUM SAAS DESIGN
+# ==================================================
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
+:root {
+    --bg: #090d19;
+    --panel: #11182b;
+    --panel2: #151e35;
+    --border: #283554;
+    --purple: #8757ff;
+    --blue: #368cff;
+    --muted: #929fbd;
+}
+
 html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
 }
+
 .stApp {
     background:
-    radial-gradient(ellipse at 10% 0%, #21164a 0%, transparent 35%),
-    radial-gradient(ellipse at 90% 10%, #102c54 0%, transparent 35%),
-    #080b16;
+      radial-gradient(ellipse at 10% 0%, #25164b 0%, transparent 32%),
+      radial-gradient(ellipse at 90% 10%, #102d51 0%, transparent 32%),
+      var(--bg);
     color: #f5f7ff;
 }
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg,#10152b,#090d1b);
-    border-right: 1px solid #252d49;
-}
-[data-testid="stSidebar"] * {
-    color: #e5e9ff;
-}
+
 .block-container {
-    padding-top: 1.8rem;
+    max-width: 1500px;
+    padding-top: 1.5rem;
     padding-bottom: 3rem;
-    max-width: 1450px;
 }
-h1, h2, h3 {
-    color: #ffffff !important;
+
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg,#10172b,#090e1d);
+    border-right: 1px solid #25314e;
 }
-p, label {
-    color: #b9c2dc;
+
+[data-testid="stSidebar"] > div:first-child {
+    padding-top: 1.5rem;
 }
-.stButton > button {
-    background: linear-gradient(100deg,#7654f6,#398bff);
-    color: white;
-    border: 0;
-    border-radius: 11px;
-    font-weight: 700;
-    min-height: 43px;
+
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] label {
+    color: #c3cce2;
+}
+
+[data-testid="stSidebar"] [data-testid="stRadio"] label {
+    padding: 9px 12px;
+    border-radius: 10px;
+    margin-bottom: 4px;
     transition: 0.2s;
 }
+
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+    background: #202a48;
+}
+
+h1, h2, h3 {
+    color: #fff !important;
+    letter-spacing: -0.5px;
+}
+
+p, .stCaption {
+    color: #aab5ce;
+}
+
+hr {
+    border-color: #27334f;
+}
+
+.stButton > button {
+    background: linear-gradient(110deg,#8054fa,#378cff);
+    color: white;
+    border: 1px solid #856aff;
+    border-radius: 10px;
+    min-height: 43px;
+    font-weight: 700;
+    transition: .2s;
+}
+
 .stButton > button:hover {
-    border: 1px solid #a99aff;
-    box-shadow: 0 0 22px #7154f655;
+    box-shadow: 0 0 24px #7956ff66;
+    border-color: #b6a2ff;
     color: white;
 }
-.stTextInput input, .stTextArea textarea, .stSelectbox div[data-baseweb="select"] {
-    background: #11182b !important;
+
+.stDownloadButton > button {
+    background: #1a2540;
+    color: white;
+    border: 1px solid #39496e;
+    border-radius: 10px;
+}
+
+.stTextInput input,
+.stTextArea textarea,
+.stSelectbox div[data-baseweb="select"] {
+    background: #111a2e !important;
     color: white !important;
-    border: 1px solid #293454 !important;
+    border: 1px solid #2b3a5c !important;
     border-radius: 10px !important;
 }
-.stTabs [data-baseweb="tab-list"] {
-    gap: 10px;
+
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: #865cff !important;
 }
-.stTabs [data-baseweb="tab"] {
-    background: #141b30;
-    border-radius: 9px;
-    color: #dce2ff;
-}
-.stTabs [aria-selected="true"] {
-    background: #5540a5 !important;
-}
+
 div[data-testid="stMetric"] {
-    background: linear-gradient(145deg,#171e36,#111629);
-    border: 1px solid #303a5c;
-    padding: 20px;
-    border-radius: 16px;
+    background: linear-gradient(145deg,#19233d,#11182a);
+    border: 1px solid #344364;
+    border-radius: 15px;
+    padding: 18px;
 }
+
 div[data-testid="stMetricValue"] {
-    color: #ffffff;
+    color: white;
+    font-weight: 800;
 }
-.stProgress > div > div {
-    background: linear-gradient(90deg,#7755fa,#3c9cff);
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 8px;
 }
-hr {
-    border-color: #27314d;
+
+.stTabs [data-baseweb="tab"] {
+    background: #151e34;
+    border-radius: 9px;
+    color: #dce4ff;
 }
-.card {
-    background: linear-gradient(145deg,#171e36dd,#111629dd);
-    border: 1px solid #303a5c;
-    border-radius: 17px;
-    padding: 22px;
-    margin-bottom: 15px;
+
+.stTabs [aria-selected="true"] {
+    background: #5b42a7 !important;
 }
+
 .hero {
-    background: linear-gradient(115deg,#30216b,#173d70);
-    border: 1px solid #6556ae;
-    padding: 30px;
+    background:
+      radial-gradient(circle at 85% 15%,#5e4bdc55,transparent 35%),
+      linear-gradient(115deg,#211b4a,#172e55);
+    border: 1px solid #514b91;
     border-radius: 20px;
-    margin-bottom: 25px;
+    padding: 30px;
+    margin: 10px 0 24px;
+    box-shadow: 0 12px 40px #00000025;
 }
+
 .hero h1 {
-    font-size: 34px;
-    margin-bottom: 8px;
+    font-size: 32px;
+    margin: 0 0 10px;
 }
-.small-muted {
-    color: #9da9c9;
+
+.hero p {
+    font-size: 14px;
+    color: #c2c9e8;
+}
+
+.panel {
+    background: linear-gradient(145deg,#18223b,#11182a);
+    border: 1px solid #2d3c5e;
+    border-radius: 16px;
+    padding: 20px;
+    min-height: 125px;
+    margin-bottom: 12px;
+}
+
+.panel h3 {
+    font-size: 17px;
+    margin: 8px 0;
+}
+
+.panel p {
     font-size: 13px;
+    color: #9eacc9;
 }
+
+.panel-icon {
+    font-size: 25px;
+}
+
+.section-label {
+    color: #a5b2d0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+    margin: 10px 0;
+}
+
+.top-label {
+    color: #9aa8c7;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    font-weight: 700;
+}
+
+.credit-pill {
+    display: inline-block;
+    background: #30245b;
+    border: 1px solid #7052c9;
+    color: #d8caff;
+    border-radius: 30px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.logo-mark {
+    width: 43px;
+    height: 43px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    background: linear-gradient(135deg,#925cff,#347fff);
+    box-shadow: 0 0 25px #7453f766;
+    font-size: 23px;
+    margin-right: 9px;
+}
+
+.muted {
+    color: #8f9bb8;
+    font-size: 12px;
+}
+
+div[data-testid="stFileUploader"] {
+    background: #121a2d;
+    border: 1px dashed #485982;
+    border-radius: 12px;
+    padding: 12px;
+}
+
+footer {visibility: hidden;}
+#MainMenu {visibility: hidden;}
 </style>
 """, unsafe_allow_html=True)
 
-# =========================================
+
+# ==================================================
 # SESSION STATE
-# =========================================
+# ==================================================
 defaults = {
     "auth_user": None,
     "page": "Dashboard",
@@ -144,20 +269,23 @@ defaults = {
     "final_video": None,
     "projects": [],
     "total_stories": 0,
-    "search": ""
+    "search_text": ""
 }
+
 for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
-# =========================================
-# SECRETS AND CONNECTIONS
-# =========================================
+
+# ==================================================
+# SECRETS
+# ==================================================
 def get_secret(name, default=""):
     try:
         return st.secrets.get(name, default)
     except Exception:
         return default
+
 
 SUPABASE_URL = get_secret("SUPABASE_URL")
 SUPABASE_KEY = get_secret("SUPABASE_KEY")
@@ -165,15 +293,17 @@ GEMINI_API_KEY = get_secret("GEMINI_API_KEY")
 GEMINI_MODEL = get_secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 supabase = None
+
 if SUPABASE_URL and SUPABASE_KEY:
     try:
         supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-    except Exception as e:
-        st.error("Supabase connection error. Check your app Secrets.")
+    except Exception:
+        pass
 
-# =========================================
-# AUTHENTICATION
-# =========================================
+
+# ==================================================
+# AUTH
+# ==================================================
 def save_auth_session(session, user):
     st.session_state.auth_user = {
         "id": user.id,
@@ -182,10 +312,12 @@ def save_auth_session(session, user):
         "refresh_token": session.refresh_token
     }
 
+
 def restore_session():
     user = st.session_state.auth_user
     if not user or not supabase:
         return False
+
     try:
         supabase.auth.set_session(
             user["access_token"],
@@ -196,23 +328,29 @@ def restore_session():
         st.session_state.auth_user = None
         return False
 
+
 def logout():
     try:
         if supabase:
             supabase.auth.sign_out()
     except Exception:
         pass
+
     st.session_state.auth_user = None
     st.rerun()
 
+
 def login_screen():
     st.markdown("<br><br>", unsafe_allow_html=True)
-    left, center, right = st.columns([1, 1.5, 1])
+
+    left, center, right = st.columns([1, 1.4, 1])
+
     with center:
         st.markdown("""
         <div class="hero" style="text-align:center">
-            <h1>🎬 Story Studio AI</h1>
-            <p>Your AI-powered cartoon story production studio.</p>
+            <div style="font-size:48px">🎬</div>
+            <h1>Story Studio AI</h1>
+            <p>Your creative world. Powered by AI.</p>
         </div>
         """, unsafe_allow_html=True)
 
@@ -220,51 +358,52 @@ def login_screen():
             st.error("Supabase configuration missing. Check Streamlit Secrets.")
             st.stop()
 
-        tab1, tab2 = st.tabs(["Login", "Create Account"])
+        tab1, tab2 = st.tabs(["Sign In", "Create Account"])
 
         with tab1:
             email = st.text_input("Email address", key="login_email")
             password = st.text_input(
                 "Password", type="password", key="login_password"
             )
-            if st.button("Login to Studio", use_container_width=True):
+
+            if st.button("Sign In →", use_container_width=True):
                 try:
                     result = supabase.auth.sign_in_with_password({
                         "email": email,
                         "password": password
                     })
                     save_auth_session(result.session, result.user)
-                    st.success("Login successful!")
                     st.rerun()
-                except Exception as e:
+                except Exception:
                     st.error("Login failed. Check your email and password.")
 
         with tab2:
-            new_email = st.text_input("Email address", key="signup_email")
-            new_password = st.text_input(
+            email2 = st.text_input("Email address", key="signup_email")
+            password2 = st.text_input(
                 "Create password", type="password", key="signup_password"
             )
-            if st.button("Create Account", use_container_width=True):
+
+            if st.button("Create Account →", use_container_width=True):
                 try:
                     result = supabase.auth.sign_up({
-                        "email": new_email,
-                        "password": new_password
+                        "email": email2,
+                        "password": password2
                     })
+
                     if result.session and result.user:
                         save_auth_session(result.session, result.user)
-                        st.success("Account created!")
                         st.rerun()
                     else:
                         st.success(
-                            "Account created. Check your email for confirmation, "
-                            "then return and login."
+                            "Account created. Confirm your email, then sign in."
                         )
-                except Exception as e:
-                    st.error("Account creation failed. Please try again.")
+                except Exception:
+                    st.error("Signup failed. Please try again.")
 
-# =========================================
-# CREDIT SYSTEM
-# =========================================
+
+# ==================================================
+# CREDITS
+# ==================================================
 def get_credits():
     try:
         result = (
@@ -278,6 +417,7 @@ def get_credits():
     except Exception:
         return 0
 
+
 def spend_credits(amount):
     try:
         result = supabase.rpc(
@@ -287,24 +427,17 @@ def spend_credits(amount):
     except Exception as e:
         return False, str(e)
 
-# =========================================
+
+# ==================================================
 # GEMINI
-# =========================================
-def get_gemini():
+# ==================================================
+def ask_gemini(prompt):
     if not GEMINI_API_KEY:
         st.error("GEMINI_API_KEY is missing in Streamlit Secrets.")
         return None
-    try:
-        return genai.Client(api_key=GEMINI_API_KEY)
-    except Exception as e:
-        st.error("Gemini connection could not be created.")
-        return None
 
-def ask_gemini(prompt):
-    client = get_gemini()
-    if not client:
-        return None
     try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
         response = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=prompt
@@ -314,6 +447,10 @@ def ask_gemini(prompt):
         st.error(f"Gemini error: {e}")
         return None
 
+
+# ==================================================
+# PROJECTS
+# ==================================================
 def save_project(name, content, category):
     st.session_state.projects.insert(0, {
         "name": name,
@@ -321,9 +458,15 @@ def save_project(name, content, category):
         "category": category
     })
 
-# =========================================
-# SIDEBAR
-# =========================================
+
+def go_to(page):
+    st.session_state.page = page
+    st.rerun()
+
+
+# ==================================================
+# LOGIN CHECK
+# ==================================================
 if not st.session_state.auth_user:
     login_screen()
     st.stop()
@@ -333,16 +476,29 @@ if not restore_session():
     st.stop()
 
 credits = get_credits()
+user_email = st.session_state.auth_user["email"]
 
+
+# ==================================================
+# SIDEBAR NAVIGATION
+# ==================================================
 with st.sidebar:
+
     st.markdown("""
-    <div style="padding:12px 5px 25px">
-        <h2 style="margin:0">🎬 Story Studio</h2>
-        <div class="small-muted">AI CREATIVE WORKSPACE</div>
+    <div style="display:flex;align-items:center;padding:5px 0 22px">
+        <div class="logo-mark">🎬</div>
+        <div>
+            <div style="font-size:18px;font-weight:800;color:white">
+                Story Studio
+            </div>
+            <div class="muted">AI CREATIVE WORKSPACE</div>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("### WORKSPACE")
+    st.markdown('<div class="section-label">MAIN MENU</div>',
+                unsafe_allow_html=True)
+
     pages = [
         "Dashboard",
         "AI Story",
@@ -355,172 +511,270 @@ with st.sidebar:
         "My Profile"
     ]
 
+    icons = {
+        "Dashboard": "🏠",
+        "AI Story": "✨",
+        "Character Studio": "🎭",
+        "Scene Studio": "🎬",
+        "Voice Studio": "🎙️",
+        "Music Studio": "🎵",
+        "Video Studio": "🎞️",
+        "My Projects": "📁",
+        "My Profile": "👤"
+    }
+
     selected = st.radio(
         "Navigation",
         pages,
+        format_func=lambda x: f"{icons[x]}   {x}",
         key="page",
         label_visibility="collapsed"
     )
 
-    st.divider()
-    st.markdown(f"### 💎 {credits} Credits")
-    st.progress(min(credits / 100, 1.0))
-    st.caption("Your available credits")
+    st.markdown("---")
 
-    st.divider()
-    st.caption(st.session_state.auth_user["email"])
-    if st.button("↪ Logout", use_container_width=True):
+    st.markdown('<div class="section-label">YOUR PLAN</div>',
+                unsafe_allow_html=True)
+
+    st.markdown(
+        f"<div class='credit-pill'>💎 {credits} Credits Available</div>",
+        unsafe_allow_html=True
+    )
+
+    st.progress(min(credits / 100, 1.0))
+    st.caption("Credit balance")
+
+    st.markdown("---")
+
+    st.markdown(
+        f"<div class='muted'>SIGNED IN AS</div>"
+        f"<div style='font-size:12px;word-break:break-word;color:#dce4ff'>"
+        f"{html.escape(user_email)}</div>",
+        unsafe_allow_html=True
+    )
+
+    if st.button("↪ Sign Out", use_container_width=True):
         logout()
 
-# =========================================
+
+# ==================================================
 # TOP HEADER
-# =========================================
-top1, top2 = st.columns([3, 1])
-with top1:
+# ==================================================
+top_left, top_search, top_right = st.columns([2.1, 2.3, 1.4])
+
+with top_left:
     st.markdown(
-        f"<div class='small-muted'>STORY STUDIO AI / {selected.upper()}</div>",
-        unsafe_allow_html=True
-    )
-with top2:
-    st.markdown(
-        f"<div style='text-align:right'>💎 <b>{credits} Credits</b></div>",
+        f"<div class='top-label'>STORY STUDIO AI / {selected.upper()}</div>",
         unsafe_allow_html=True
     )
 
-st.divider()
+with top_search:
+    st.text_input(
+        "Search",
+        placeholder="🔎  Search your projects...",
+        key="search_text",
+        label_visibility="collapsed"
+    )
 
-# =========================================
+with top_right:
+    st.markdown(
+        f"<div style='text-align:right;padding-top:7px'>"
+        f"<span class='credit-pill'>💎 {credits} Credits</span>"
+        f"</div>",
+        unsafe_allow_html=True
+    )
+
+st.markdown("---")
+
+
+# ==================================================
 # DASHBOARD
-# =========================================
+# ==================================================
 if selected == "Dashboard":
+
     st.markdown("""
     <div class="hero">
-        <h1>Welcome to Story Studio AI ✨</h1>
-        <p>Create amazing 3D cartoon stories with AI.
-        Turn your imagination into animated stories.</p>
+        <div class="top-label">YOUR CREATIVE WORKSPACE</div>
+        <h1>Bring Your Stories to Life ✨</h1>
+        <p>Create beautiful AI-powered cartoon stories,
+        design characters and produce videos in one place.</p>
     </div>
     """, unsafe_allow_html=True)
 
+    st.markdown("### Overview")
+
     a, b, c = st.columns(3)
+
     a.metric("💎 Available Credits", credits)
     b.metric("📖 Stories Created", st.session_state.total_stories)
-    c.metric("📁 My Projects", len(st.session_state.projects))
+    c.metric("📁 Your Projects", len(st.session_state.projects))
 
-    st.markdown("## 🚀 Quick Create")
+    st.markdown("## Create Something Amazing")
+    st.caption("Choose a creative tool to start your next project.")
+
     q1, q2, q3 = st.columns(3)
 
     with q1:
-        st.markdown(
-            "<div class='card'><h3>📖 AI Story</h3>"
-            "<p>Generate creative stories with Gemini.</p></div>",
-            unsafe_allow_html=True
-        )
-        if st.button("Create Story", key="quick_story", use_container_width=True):
-            st.session_state.page = "AI Story"
-            st.rerun()
+        st.markdown("""
+        <div class="panel">
+            <div class="panel-icon">✨</div>
+            <h3>AI Story Generator</h3>
+            <p>Turn your ideas into engaging stories.</p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.button("Create a Story →", key="dash_story",
+                     use_container_width=True):
+            go_to("AI Story")
 
     with q2:
-        st.markdown(
-            "<div class='card'><h3>🧑 Character Studio</h3>"
-            "<p>Design consistent cartoon characters.</p></div>",
-            unsafe_allow_html=True
-        )
-        if st.button("Design Characters", use_container_width=True):
-            st.session_state.page = "Character Studio"
-            st.rerun()
+        st.markdown("""
+        <div class="panel">
+            <div class="panel-icon">🎭</div>
+            <h3>Character Studio</h3>
+            <p>Build unique and consistent characters.</p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.button("Design Characters →", key="dash_char",
+                     use_container_width=True):
+            go_to("Character Studio")
 
     with q3:
-        st.markdown(
-            "<div class='card'><h3>🎞️ Video Studio</h3>"
-            "<p>Join your clips and create final video.</p></div>",
-            unsafe_allow_html=True
-        )
-        if st.button("Open Video Studio", use_container_width=True):
-            st.session_state.page = "Video Studio"
-            st.rerun()
+        st.markdown("""
+        <div class="panel">
+            <div class="panel-icon">🎞️</div>
+            <h3>Video Studio</h3>
+            <p>Combine clips, voice and background music.</p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.button("Open Video Studio →", key="dash_video",
+                     use_container_width=True):
+            go_to("Video Studio")
 
-    st.markdown("## 🗂️ Recent Projects")
-    if st.session_state.projects:
-        for project in st.session_state.projects[:5]:
+    st.markdown("## Creative Tools")
+
+    t1, t2, t3, t4 = st.columns(4)
+
+    tool_cards = [
+        ("🎬", "Scene Studio", "Create scene prompts", "Scene Studio"),
+        ("🎙️", "Voice Studio", "Generate narration", "Voice Studio"),
+        ("🎵", "Music Studio", "Create background audio", "Music Studio"),
+        ("📁", "My Projects", "View your work", "My Projects")
+    ]
+
+    for col, item in zip([t1, t2, t3, t4], tool_cards):
+        with col:
             st.markdown(
-                f"<div class='card'><b>{project['name']}</b>"
-                f"<div class='small-muted'>{project['category']}</div></div>",
+                f"<div class='panel'><div class='panel-icon'>{item[0]}</div>"
+                f"<h3>{item[1]}</h3><p>{item[2]}</p></div>",
                 unsafe_allow_html=True
             )
+            if st.button("Open →", key=f"tool_{item[3]}",
+                         use_container_width=True):
+                go_to(item[3])
+
+    st.markdown("## Recent Projects")
+
+    search = st.session_state.search_text.lower().strip()
+    filtered = [
+        p for p in st.session_state.projects
+        if search in p["name"].lower() or search in p["category"].lower()
+    ]
+
+    if filtered:
+        for project in filtered[:5]:
+            with st.expander(
+                f"📄 {project['name']}  •  {project['category']}"
+            ):
+                st.text(project["content"])
     else:
-        st.info("Your projects will appear here after you create them.")
+        st.info("Your recent projects will appear here after creation.")
 
-# =========================================
+
+# ==================================================
 # AI STORY
-# =========================================
+# ==================================================
 elif selected == "AI Story":
-    st.title("📖 AI Story Generator")
-    st.caption("Create engaging stories for your YouTube channel.")
 
-    with st.container():
-        col1, col2 = st.columns(2)
-        with col1:
-            language = st.selectbox("Story Language", ["Hindi", "English"])
-            style = st.selectbox(
-                "Animation Style",
-                ["3D Pixar Style", "3D Cartoon", "3D Fantasy"]
-            )
-        with col2:
-            duration = st.selectbox(
-                "Story Duration",
-                ["1 minute", "5 minutes", "10 minutes", "15 minutes"]
-            )
-            audience = st.selectbox(
-                "Audience",
-                ["Children", "Family", "All Ages"]
-            )
+    st.markdown("## ✨ AI Story Generator")
+    st.caption("Transform your imagination into a complete story.")
 
-        topic = st.text_area(
-            "What story do you want to create?",
-            placeholder="Example: A brave little dog saves a village..."
+    st.markdown("""
+    <div class="panel">
+        <h3>Start with an idea 💡</h3>
+        <p>Describe the story you want to create.
+        Gemini will help you write it.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        language = st.selectbox("Story Language", ["Hindi", "English"])
+        style = st.selectbox(
+            "Animation Style",
+            ["3D Pixar Style", "3D Cartoon", "3D Fantasy"]
         )
 
-        if st.button("✨ Generate Story", use_container_width=True):
-            if not topic.strip():
-                st.warning("Please enter a story topic.")
-            elif credits < 2:
-                st.error("You do not have enough credits.")
-            else:
-                with st.spinner("Creating your story..."):
-                    prompt = f"""
-                    Write an original, engaging YouTube story.
-                    Topic: {topic}
-                    Language: {language}
-                    Animation style: {style}
-                    Duration: {duration}
-                    Audience: {audience}
+    with col2:
+        duration = st.selectbox(
+            "Story Duration",
+            ["1 minute", "5 minutes", "10 minutes", "15 minutes"]
+        )
+        audience = st.selectbox(
+            "Audience",
+            ["Children", "Family", "All Ages"]
+        )
 
-                    Requirements:
-                    - Strong opening hook.
-                    - Interesting beginning, middle and ending.
-                    - Natural narration and character dialogues.
-                    - Emotional and engaging storytelling.
-                    - Write in the selected language.
-                    - Divide into clear scenes.
-                    - Make it suitable for the selected audience.
-                    """
-                    result = ask_gemini(prompt)
-                    if result:
-                        ok, message = spend_credits(2)
-                        if ok:
-                            st.session_state.story = result
-                            st.session_state.total_stories += 1
-                            save_project(
-                                topic[:50], result, "AI Story"
-                            )
-                            st.success("Story created successfully!")
-                            st.rerun()
-                        else:
-                            st.error(f"Credit deduction failed: {message}")
+    topic = st.text_area(
+        "Your Story Idea",
+        placeholder="Example: A brave little dog saves a village...",
+        height=120
+    )
+
+    if st.button("✨ Generate My Story", use_container_width=True):
+
+        if not topic.strip():
+            st.warning("Please enter your story idea.")
+        elif credits < 2:
+            st.error("You do not have enough credits.")
+        else:
+            prompt = f"""
+            Create an original YouTube story.
+            Topic: {topic}
+            Language: {language}
+            Style: {style}
+            Duration: {duration}
+            Audience: {audience}
+
+            Include:
+            - Powerful opening hook
+            - Interesting beginning, middle and ending
+            - Narrator dialogue and character dialogue
+            - Emotional moments
+            - Engaging ending
+            - Scene divisions
+            Write in the selected language.
+            """
+
+            with st.spinner("✨ Your story is being created..."):
+                result = ask_gemini(prompt)
+
+            if result:
+                ok, message = spend_credits(2)
+                if ok:
+                    st.session_state.story = result
+                    st.session_state.total_stories += 1
+                    save_project(topic[:60], result, "AI Story")
+                    st.success("Your story is ready!")
+                    st.rerun()
+                else:
+                    st.error(f"Credit deduction failed: {message}")
 
     if st.session_state.story:
-        st.markdown("## Your Generated Story")
+        st.markdown("---")
+        st.markdown("### Your Generated Story")
         st.markdown(st.session_state.story)
+
         st.download_button(
             "⬇️ Download Story",
             st.session_state.story,
@@ -528,157 +782,186 @@ elif selected == "AI Story":
             use_container_width=True
         )
 
-# =========================================
+
+# ==================================================
 # CHARACTER STUDIO
-# =========================================
+# ==================================================
 elif selected == "Character Studio":
-    st.title("🧑 Character Design Studio")
-    st.caption("Create detailed character descriptions and image prompts.")
 
-    story_for_character = st.text_area(
-        "Paste your story or describe your characters",
-        value=st.session_state.story[:4000]
+    st.markdown("## 🎭 Character Design Studio")
+    st.caption("Create consistent characters for your animated stories.")
+
+    story_input = st.text_area(
+        "Story or Character Description",
+        value=st.session_state.story[:4000],
+        height=180
     )
 
-    style = st.selectbox(
+    character_style = st.selectbox(
         "Character Style",
-        ["3D Pixar Style", "3D Cartoon", "3D Fantasy"],
-        key="character_style"
+        ["3D Pixar Style", "3D Cartoon", "3D Fantasy"]
     )
 
-    if st.button("🎨 Generate Character Designs", use_container_width=True):
-        if not story_for_character.strip():
-            st.warning("Enter your story first.")
+    if st.button("🎨 Generate Character Designs",
+                 use_container_width=True):
+
+        if not story_input.strip():
+            st.warning("Enter a story or character description.")
         elif credits < 1:
             st.error("Not enough credits.")
         else:
-            with st.spinner("Designing characters..."):
+            with st.spinner("Designing your characters..."):
                 result = ask_gemini(f"""
-                Analyze this story and create a character design sheet.
-                Style: {style}
-                Story: {story_for_character}
+                Create a detailed character design sheet.
+                Style: {character_style}
+                Story: {story_input}
 
                 For every character include:
-                1. Character name
-                2. Age and role
-                3. Face, hair and body details
-                4. Clothing and colors
-                5. Personality
-                6. English AI image generation prompt.
-                Maintain the same appearance in every scene.
+                Name, age, role, face, hair, body,
+                clothes, colors, personality and detailed
+                English AI image prompt.
+
+                Maintain consistent character appearance.
                 """)
-                if result:
-                    ok, message = spend_credits(1)
-                    if ok:
-                        st.session_state.characters = result
-                        save_project("Character Designs", result, "Characters")
-                        st.rerun()
-                    else:
-                        st.error(f"Credit deduction failed: {message}")
+
+            if result:
+                ok, message = spend_credits(1)
+                if ok:
+                    st.session_state.characters = result
+                    save_project("Character Designs", result, "Characters")
+                    st.success("Character designs created!")
+                    st.rerun()
+                else:
+                    st.error(f"Credit deduction failed: {message}")
 
     if st.session_state.characters:
-        st.markdown("## Character Designs")
+        st.markdown("---")
+        st.markdown("### Character Design Sheet")
         st.markdown(st.session_state.characters)
+
         st.download_button(
             "⬇️ Download Character Prompts",
             st.session_state.characters,
-            file_name="characters.txt"
+            file_name="character_designs.txt"
         )
 
-# =========================================
+
+# ==================================================
 # SCENE STUDIO
-# =========================================
+# ==================================================
 elif selected == "Scene Studio":
-    st.title("🎬 Scene-by-Scene Studio")
+
+    st.markdown("## 🎬 Scene Production Studio")
+    st.caption("Convert your story into scene-by-scene video prompts.")
 
     story_input = st.text_area(
-        "Paste your complete story",
+        "Paste Your Story",
         value=st.session_state.story[:5000],
         height=180
     )
-    scene_duration = st.selectbox(
-        "Duration of each scene",
-        ["10 seconds", "30 seconds", "60 seconds"]
-    )
-    scene_style = st.selectbox(
-        "Video style",
-        ["3D Pixar Style", "3D Cartoon", "3D Fantasy"],
-        key="scene_style"
-    )
 
-    if st.button("🎞️ Generate Scene Prompts", use_container_width=True):
+    c1, c2 = st.columns(2)
+
+    with c1:
+        scene_duration = st.selectbox(
+            "Scene Duration",
+            ["10 seconds", "30 seconds", "60 seconds"]
+        )
+
+    with c2:
+        scene_style = st.selectbox(
+            "Animation Style",
+            ["3D Pixar Style", "3D Cartoon", "3D Fantasy"]
+        )
+
+    if st.button("🎞️ Generate Scene Prompts",
+                 use_container_width=True):
+
         if not story_input.strip():
             st.warning("Paste your story first.")
         elif credits < 2:
             st.error("Not enough credits.")
         else:
-            with st.spinner("Creating scene production plan..."):
+            with st.spinner("Creating your scene plan..."):
                 result = ask_gemini(f"""
-                Convert this story into a detailed scene-by-scene video plan.
-                Animation style: {scene_style}
-                Each scene duration: {scene_duration}
+                Convert the story into scene-by-scene video prompts.
+                Style: {scene_style}
+                Scene duration: {scene_duration}
 
-                For every scene include:
-                - Scene number and duration
-                - Location and background
-                - Characters and their actions
-                - English video generation prompt
-                - Camera movement and angle
-                - Narrator dialogue
-                - Character dialogues
-                - Background music mood
-                - Sound effects
-                - Continuity instructions
+                For every scene provide:
+                Scene number, duration, location, background,
+                character actions, English video prompt,
+                camera angle, camera movement, narrator dialogue,
+                character dialogues, music mood, sound effects,
+                continuity instructions.
 
-                Maintain consistent characters, clothes and locations.
+                Keep characters, clothes and locations consistent.
+
                 Story:
                 {story_input}
                 """)
-                if result:
-                    ok, message = spend_credits(2)
-                    if ok:
-                        st.session_state.scenes = result
-                        save_project("Scene Prompts", result, "Scenes")
-                        st.rerun()
-                    else:
-                        st.error(f"Credit deduction failed: {message}")
+
+            if result:
+                ok, message = spend_credits(2)
+                if ok:
+                    st.session_state.scenes = result
+                    save_project("Scene Prompts", result, "Scenes")
+                    st.success("Scene prompts created!")
+                    st.rerun()
+                else:
+                    st.error(f"Credit deduction failed: {message}")
 
     if st.session_state.scenes:
-        st.markdown("## Production Plan")
+        st.markdown("---")
+        st.markdown("### Your Scene Production Plan")
         st.markdown(st.session_state.scenes)
+
         st.download_button(
             "⬇️ Download Scene Prompts",
             st.session_state.scenes,
             file_name="scene_prompts.txt"
         )
 
-# =========================================
+
+# ==================================================
 # VOICE STUDIO
-# =========================================
+# ==================================================
 elif selected == "Voice Studio":
-    st.title("🎙️ Hindi AI Voice Studio")
-    st.caption("Convert your narration into an audio file.")
+
+    st.markdown("## 🎙️ AI Voice Studio")
+    st.caption("Create Hindi narration audio for your story.")
 
     narration = st.text_area(
-        "Paste narrator dialogue or story",
+        "Narration Script",
         value=st.session_state.story[:4000],
         height=220
     )
-    voice = st.selectbox(
-        "Choose Voice",
-        ["Male - Madhur", "Female - Swara"]
-    )
-    rate = st.selectbox("Speaking Speed", ["-10%", "+0%", "+10%"])
 
-    if st.button("Generate Voice", use_container_width=True):
+    col1, col2 = st.columns(2)
+
+    with col1:
+        voice_choice = st.selectbox(
+            "Voice",
+            ["Male - Madhur", "Female - Swara"]
+        )
+
+    with col2:
+        rate = st.selectbox(
+            "Speaking Speed",
+            ["-10%", "+0%", "+10%"]
+        )
+
+    if st.button("🎙️ Generate Voice", use_container_width=True):
+
         if not narration.strip():
-            st.warning("Please enter narration.")
+            st.warning("Enter your narration first.")
         else:
             voice_id = (
                 "hi-IN-MadhurNeural"
-                if voice.startswith("Male")
+                if voice_choice.startswith("Male")
                 else "hi-IN-SwaraNeural"
             )
+
             async def create_voice():
                 communicate = edge_tts.Communicate(
                     narration, voice_id, rate=rate
@@ -686,42 +969,56 @@ elif selected == "Voice Studio":
                 await communicate.save("narration.mp3")
 
             try:
-                with st.spinner("Generating voice..."):
+                with st.spinner("Generating narration..."):
                     asyncio.run(create_voice())
+
                 with open("narration.mp3", "rb") as f:
                     st.session_state.voice_file = f.read()
-                st.success("Voice generated!")
+
+                st.success("Voice generated successfully!")
+
             except Exception as e:
-                st.error(f"Voice generation error: {e}")
+                st.error(f"Voice error: {e}")
 
     if st.session_state.voice_file:
         st.audio(st.session_state.voice_file, format="audio/mp3")
         st.download_button(
-            "⬇️ Download Voice",
+            "⬇️ Download Narration",
             st.session_state.voice_file,
             file_name="narration.mp3",
             mime="audio/mpeg"
         )
 
-# =========================================
+
+# ==================================================
 # MUSIC STUDIO
-# =========================================
+# ==================================================
 elif selected == "Music Studio":
-    st.title("🎵 Background Music Studio")
+
+    st.markdown("## 🎵 Background Music Studio")
     st.caption("Generate simple synthesized background audio.")
 
-    mood = st.selectbox(
-        "Music Mood",
-        ["Happy", "Horror", "Emotional", "Adventure", "Fantasy"]
-    )
-    music_duration = st.slider("Duration in seconds", 10, 120, 30)
+    col1, col2 = st.columns(2)
 
-    if st.button("Generate Background Music", use_container_width=True):
+    with col1:
+        mood = st.selectbox(
+            "Music Mood",
+            ["Happy", "Horror", "Emotional", "Adventure", "Fantasy"]
+        )
+
+    with col2:
+        music_duration = st.slider(
+            "Duration in Seconds", 10, 120, 30
+        )
+
+    if st.button("🎵 Generate Background Music",
+                 use_container_width=True):
+
         sample_rate = 22050
-        duration_seconds = music_duration
         t = np.linspace(
-            0, duration_seconds,
-            int(sample_rate * duration_seconds),
+            0,
+            music_duration,
+            int(sample_rate * music_duration),
             endpoint=False
         )
 
@@ -732,18 +1029,20 @@ elif selected == "Music Studio":
             "Adventure": [196, 293.66, 392],
             "Fantasy": [261.63, 349.23, 440]
         }
-        frequencies = notes[mood]
+
         audio = sum(
-            np.sin(2 * np.pi * f * t) for f in frequencies
-        ) / len(frequencies)
+            np.sin(2 * np.pi * f * t) for f in notes[mood]
+        ) / 3
 
         fade = np.minimum(
-            np.minimum(t / 2, (duration_seconds - t) / 2), 1
+            np.minimum(t / 2, (music_duration - t) / 2), 1
         )
+
         audio = audio * fade * 0.25
         audio_int = np.int16(audio * 32767)
 
         buffer = io.BytesIO()
+
         with wave.open(buffer, "wb") as wav:
             wav.setnchannels(1)
             wav.setsampwidth(2)
@@ -751,7 +1050,7 @@ elif selected == "Music Studio":
             wav.writeframes(audio_int.tobytes())
 
         st.session_state.music_file = buffer.getvalue()
-        st.success("Background audio generated!")
+        st.success("Background audio created!")
 
     if st.session_state.music_file:
         st.audio(st.session_state.music_file, format="audio/wav")
@@ -762,45 +1061,54 @@ elif selected == "Music Studio":
             mime="audio/wav"
         )
 
-# =========================================
-# VIDEO STUDIO
-# =========================================
-elif selected == "Video Studio":
-    st.title("🎞️ Video Production Studio")
-    st.caption("Upload generated clips, join them and add narration/music.")
 
-    st.markdown("### 1. Upload Your Video Clips")
-    st.info(
-        "Upload clips in the order you want them to appear. "
-        "The app joins uploaded clips; it does not generate video clips itself."
-    )
+# ==================================================
+# VIDEO STUDIO
+# ==================================================
+elif selected == "Video Studio":
+
+    st.markdown("## 🎞️ Video Production Studio")
+    st.caption("Join your generated clips and add narration and music.")
+
+    st.markdown("""
+    <div class="panel">
+        <h3>Step 1 — Upload Your Clips</h3>
+        <p>Upload clips in the order you want them to appear.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
     uploaded_files = st.file_uploader(
-        "Upload video clips",
+        "Upload MP4 / MOV / MKV clips",
         type=["mp4", "mov", "mkv"],
         accept_multiple_files=True
     )
 
     if st.button("Join Video Clips", use_container_width=True):
+
         if not uploaded_files:
-            st.warning("Upload at least one video clip.")
+            st.warning("Upload at least one video.")
         else:
             try:
-                with st.spinner("Joining and converting clips to 1080p..."):
+                with st.spinner("Joining clips in 1080p..."):
+
                     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
                     temp_dir = tempfile.mkdtemp()
                     inputs = []
+
                     command = [ffmpeg, "-y"]
 
                     for i, uploaded in enumerate(uploaded_files):
                         path = os.path.join(temp_dir, f"clip_{i}.mp4")
+
                         with open(path, "wb") as f:
                             f.write(uploaded.getbuffer())
+
                         inputs.append(path)
                         command += ["-i", path]
 
                     filters = []
                     labels = []
+
                     for i in range(len(inputs)):
                         filters.append(
                             f"[{i}:v]scale=1920:1080:"
@@ -816,6 +1124,7 @@ elif selected == "Video Studio":
                     )
 
                     output_path = os.path.join(temp_dir, "joined.mp4")
+
                     command += [
                         "-filter_complex", ";".join(filters),
                         "-map", "[outv]",
@@ -828,23 +1137,24 @@ elif selected == "Video Studio":
                     ]
 
                     process = subprocess.run(
-                        command,
-                        capture_output=True,
-                        text=True
+                        command, capture_output=True, text=True
                     )
+
                     if process.returncode != 0:
                         raise Exception(process.stderr[-2000:])
 
                     with open(output_path, "rb") as f:
                         st.session_state.joined_video = f.read()
 
-                    st.success("Video clips joined successfully!")
+                st.success("Your clips have been joined!")
+
             except Exception as e:
                 st.error(f"Video processing error: {e}")
 
     if st.session_state.joined_video:
-        st.markdown("### 2. Joined Video")
+        st.markdown("### Joined Video")
         st.video(st.session_state.joined_video)
+
         st.download_button(
             "⬇️ Download Joined Video",
             st.session_state.joined_video,
@@ -852,15 +1162,17 @@ elif selected == "Video Studio":
             mime="video/mp4"
         )
 
-    st.divider()
-    st.markdown("### 3. Create Final Video")
+    st.markdown("---")
 
-    st.caption(
-        "Add the voice from Voice Studio and music from Music Studio. "
-        "Original clip audio is not retained in the joined video."
-    )
+    st.markdown("""
+    <div class="panel">
+        <h3>Step 2 — Create Final Video</h3>
+        <p>Add your Voice Studio narration and Music Studio audio.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    if st.button("🎬 Create Final Video", use_container_width=True):
+    if st.button("✨ Create Final Video", use_container_width=True):
+
         if not st.session_state.joined_video:
             st.warning("Join your video clips first.")
         elif not st.session_state.voice_file:
@@ -870,6 +1182,7 @@ elif selected == "Video Studio":
         else:
             try:
                 with st.spinner("Mixing final video..."):
+
                     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
                     temp_dir = tempfile.mkdtemp()
 
@@ -880,8 +1193,10 @@ elif selected == "Video Studio":
 
                     with open(video_path, "wb") as f:
                         f.write(st.session_state.joined_video)
+
                     with open(voice_path, "wb") as f:
                         f.write(st.session_state.voice_file)
+
                     with open(music_path, "wb") as f:
                         f.write(st.session_state.music_file)
 
@@ -906,23 +1221,24 @@ elif selected == "Video Studio":
                     ]
 
                     process = subprocess.run(
-                        command,
-                        capture_output=True,
-                        text=True
+                        command, capture_output=True, text=True
                     )
+
                     if process.returncode != 0:
                         raise Exception(process.stderr[-2000:])
 
                     with open(output_path, "rb") as f:
                         st.session_state.final_video = f.read()
 
-                    st.success("Final video created!")
+                st.success("Final video created!")
+
             except Exception as e:
                 st.error(f"Final video error: {e}")
 
     if st.session_state.final_video:
         st.markdown("### Your Final Video")
         st.video(st.session_state.final_video)
+
         st.download_button(
             "⬇️ Download Final MP4",
             st.session_state.final_video,
@@ -931,62 +1247,96 @@ elif selected == "Video Studio":
             use_container_width=True
         )
 
-# =========================================
-# MY PROJECTS
-# =========================================
-elif selected == "My Projects":
-    st.title("📁 My Projects")
-    st.caption("Your projects created during this app session.")
 
-    if not st.session_state.projects:
-        st.info("No projects yet. Create your first story!")
+# ==================================================
+# MY PROJECTS
+# ==================================================
+elif selected == "My Projects":
+
+    st.markdown("## 📁 My Projects")
+    st.caption("Your recently created stories and production files.")
+
+    search = st.session_state.search_text.lower().strip()
+
+    projects = [
+        p for p in st.session_state.projects
+        if search in p["name"].lower()
+        or search in p["category"].lower()
+    ]
+
+    if not projects:
+        st.info("No projects found. Create your first project!")
     else:
-        for i, project in enumerate(st.session_state.projects):
+        for i, project in enumerate(projects):
             with st.expander(
-                f"📄 {project['name']} — {project['category']}"
+                f"📄 {project['name']}  •  {project['category']}"
             ):
-                st.text(project["content"])
+                st.markdown(project["content"])
                 st.download_button(
-                    "Download",
+                    "⬇️ Download Project",
                     project["content"],
                     file_name=f"project_{i+1}.txt",
-                    key=f"project_download_{i}"
+                    key=f"download_project_{i}"
                 )
 
-# =========================================
+
+# ==================================================
 # PROFILE
-# =========================================
+# ==================================================
 elif selected == "My Profile":
-    st.title("👤 My Profile")
-    user = st.session_state.auth_user
+
+    st.markdown("## 👤 My Profile")
 
     st.markdown("""
     <div class="hero">
-        <h1>👤 Your Studio Profile</h1>
-        <p>Manage your account and check your available credits.</p>
+        <div style="font-size:40px">👤</div>
+        <h1>Your Creative Account</h1>
+        <p>Manage your Story Studio AI account.</p>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("### Account Information")
-    st.write("**Email:**", user["email"])
-    st.write("**User ID:**", user["id"])
-    st.metric("💎 Available Credits", credits)
+    st.markdown("### Account Details")
 
+    p1, p2 = st.columns(2)
+
+    with p1:
+        st.markdown("<div class='panel'>"
+                    "<div class='muted'>EMAIL ADDRESS</div>"
+                    f"<h3 style='word-break:break-word'>{html.escape(user_email)}</h3>"
+                    "</div>", unsafe_allow_html=True)
+
+    with p2:
+        st.markdown(
+            f"<div class='panel'><div class='muted'>AVAILABLE CREDITS</div>"
+            f"<h3>💎 {credits}</h3></div>",
+            unsafe_allow_html=True
+        )
+
+    st.markdown("### Account Security")
     st.info(
-        "Your account is managed securely through Supabase. "
+        "Your login is managed through Supabase authentication. "
         "Profile photo and username editing are not enabled yet."
     )
 
-    if st.button("Logout from Account"):
+    if st.button("Sign Out of Story Studio", use_container_width=True):
         logout()
 
-# =========================================
+
+# ==================================================
 # FOOTER
-# =========================================
-st.divider()
-st.markdown(
-    "<div style='text-align:center;color:#7783a5;font-size:12px'>"
-    "STORY STUDIO AI • CREATE • IMAGINE • ANIMATE"
-    "</div>",
-    unsafe_allow_html=True
-)
+# ==================================================
+st.markdown("---")
+
+st.markdown("""
+<div style="text-align:center;padding:15px">
+    <div style="font-size:17px;font-weight:800;color:#c7c5ff">
+        🎬 STORY STUDIO AI
+    </div>
+    <div class="muted">
+        CREATE • IMAGINE • ANIMATE
+    </div>
+    <div class="muted" style="margin-top:8px">
+        Your creative world, powered by AI.
+    </div>
+</div>
+""", unsafe_allow_html=True)
