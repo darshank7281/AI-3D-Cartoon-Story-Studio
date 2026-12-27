@@ -280,3 +280,145 @@ Keep all dialogue suitable for the selected audience.
 
 st.divider()
 st.caption("AI 3D Cartoon Story Studio | Production Edition")
+
+
+# ==========================================
+# 4. VIDEO UPLOAD AND AUTOMATIC MERGER
+# ==========================================
+
+import os
+import tempfile
+import subprocess
+import imageio_ffmpeg
+
+st.divider()
+st.header("🎞️ 4. Video Upload & Final Movie Maker")
+
+st.write(
+    "Upload your scene videos in the correct order "
+    "and combine them into one Full HD YouTube video."
+)
+
+st.info(
+    "Tip: Name your clips 01_scene.mp4, 02_scene.mp4, "
+    "03_scene.mp4 so they are joined in the correct order."
+)
+
+uploaded_clips = st.file_uploader(
+    "Upload Scene Video Clips",
+    type=["mp4", "mov"],
+    accept_multiple_files=True,
+    help="Upload your Google Flow scene clips."
+)
+
+if uploaded_clips:
+
+    st.write(f"Total clips uploaded: {len(uploaded_clips)}")
+
+    sorted_clips = sorted(
+        uploaded_clips,
+        key=lambda clip: clip.name.lower()
+    )
+
+    for index, clip in enumerate(sorted_clips, start=1):
+        st.write(f"{index}. {clip.name}")
+
+    if st.button("🎬 Create Final 1080p Video", type="primary"):
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+        with st.spinner(
+            "Combining and rendering your Full HD video. Please wait..."
+        ):
+
+            try:
+                with tempfile.TemporaryDirectory() as temp_dir:
+
+                    concat_file = os.path.join(
+                        temp_dir, "clips.txt"
+                    )
+
+                    output_file = os.path.join(
+                        temp_dir, "final_video.mp4"
+                    )
+
+                    file_lines = []
+
+                    for index, clip in enumerate(
+                        sorted_clips, start=1
+                    ):
+                        clip_path = os.path.join(
+                            temp_dir, f"clip_{index:03d}.mp4"
+                        )
+
+                        with open(clip_path, "wb") as f:
+                            f.write(clip.getbuffer())
+
+                        safe_path = clip_path.replace(
+                            "\\", "/"
+                        ).replace("'", "'\\''")
+
+                        file_lines.append(
+                            f"file '{safe_path}'"
+                        )
+
+                    with open(
+                        concat_file, "w", encoding="utf-8"
+                    ) as f:
+                        f.write("\n".join(file_lines))
+
+                    command = [
+                        ffmpeg,
+                        "-y",
+                        "-f", "concat",
+                        "-safe", "0",
+                        "-i", concat_file,
+                        "-vf",
+                        "scale=1920:1080:force_original_aspect_ratio=decrease,"
+                        "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,"
+                        "setsar=1,fps=30",
+                        "-c:v", "libx264",
+                        "-preset", "veryfast",
+                        "-crf", "20",
+                        "-pix_fmt", "yuv420p",
+                        "-c:a", "aac",
+                        "-b:a", "192k",
+                        "-movflags", "+faststart",
+                        output_file
+                    ]
+
+                    result = subprocess.run(
+                        command,
+                        capture_output=True,
+                        text=True,
+                        timeout=1800
+                    )
+
+                    if result.returncode != 0:
+                        raise RuntimeError(
+                            result.stderr[-3000:]
+                        )
+
+                    with open(output_file, "rb") as f:
+                        final_video = f.read()
+
+                    st.session_state["final_video"] = final_video
+
+                st.success("Your Full HD video is ready!")
+
+            except Exception as e:
+                st.error(f"Video rendering error: {e}")
+
+if "final_video" in st.session_state:
+
+    st.subheader("🎉 Your Final YouTube Video")
+
+    st.video(st.session_state["final_video"])
+
+    st.download_button(
+        "⬇️ Download Final 1080p MP4",
+        data=st.session_state["final_video"],
+        file_name="final_youtube_video_1080p.mp4",
+        mime="video/mp4"
+    )
+
