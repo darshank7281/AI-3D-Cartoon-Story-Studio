@@ -66,8 +66,13 @@ if st.session_state.auth_user is None:
                     "password": login_password
                 })
 
-                st.session_state.auth_user = response.user
-                st.rerun()
+              st.session_state.auth_user = response.user
+
+if response.session:
+    st.session_state.access_token = response.session.access_token
+    st.session_state.refresh_token = response.session.refresh_token
+
+st.rerun()
 
             except Exception as e:
                 st.error(f"Login failed: {e}")
