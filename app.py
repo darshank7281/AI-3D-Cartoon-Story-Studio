@@ -14,91 +14,48 @@ from supabase.client import ClientOptions
 # =========================================================
 st.set_page_config(
     page_title="AI 3D Cartoon Story Studio",
-    page_icon=":material/movie:",
+    page_icon="app_favicon.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-:root {
-  --bg:#160A10; --panel:rgba(50,18,30,.68); --panel2:rgba(65,22,38,.62);
-  --red:#E63959; --red2:#FF7185; --text:#FFF7F8; --muted:#D7BAC2;
-  --line:rgba(255,113,133,.20);
-}
-html, body, [class*="css"] {font-family:Inter,sans-serif;}
-.stApp {
-  background:
-    radial-gradient(ellipse at 12% 0%, rgba(180,35,75,.22), transparent 38%),
-    radial-gradient(ellipse at 90% 15%, rgba(230,57,89,.13), transparent 32%),
-    linear-gradient(135deg,#10070C 0%,#1B0B12 55%,#13080E 100%);
-  color:var(--text);
-}
-[data-testid="stHeader"] {background:rgba(16,7,12,.72);}
-[data-testid="stSidebar"] {
-  background:linear-gradient(180deg,rgba(42,14,26,.97),rgba(20,8,14,.98));
-  border-right:1px solid var(--line);
-}
-[data-testid="stSidebar"] * {color:var(--text)!important;}
-.block-container {padding-top:1.7rem;padding-bottom:3rem;max-width:1500px;}
-h1,h2,h3,h4,h5 {color:#fff!important;letter-spacing:-.4px;}
-p,li,label,.stMarkdown,.stCaption {color:#F3E5E9!important;}
-small,.muted {color:var(--muted)!important;}
-div[data-testid="stMetric"] {
-  background:linear-gradient(145deg,rgba(82,25,46,.76),rgba(39,13,25,.78));
-  border:1px solid var(--line);border-radius:18px;padding:18px;
-  box-shadow:0 12px 35px rgba(0,0,0,.18);
-}
-div[data-testid="stMetricLabel"] {color:#E7C8D0!important;}
-div[data-testid="stMetricValue"] {color:#fff!important;}
-.stButton>button, .stDownloadButton>button {
-  background:linear-gradient(135deg,#E63959,#B91F43)!important;
-  color:#fff!important;border:1px solid rgba(255,150,165,.35)!important;
-  border-radius:12px!important;font-weight:700!important;
-  min-height:42px;box-shadow:0 6px 22px rgba(230,57,89,.22);
-  transition:all .2s ease;
-}
-.stButton>button:hover,.stDownloadButton>button:hover {
-  background:linear-gradient(135deg,#FF7185,#D52C50)!important;
-  transform:translateY(-1px);box-shadow:0 8px 26px rgba(230,57,89,.35);
-}
-.stTextInput input,.stTextArea textarea,.stSelectbox div[data-baseweb="select"],
-.stNumberInput input {
-  background:rgba(25,9,16,.88)!important;color:#fff!important;
-  border:1px solid rgba(255,113,133,.28)!important;border-radius:11px!important;
-}
-.stTextInput input::placeholder,.stTextArea textarea::placeholder {color:#BFA3AC!important;}
-.stRadio label,.stCheckbox label {color:#F8E9ED!important;}
-div[data-baseweb="tab-list"] {gap:8px;}
-button[data-baseweb="tab"] {color:#EAD5DB!important;}
-button[data-baseweb="tab"][aria-selected="true"] {
-  color:#FF8295!important;border-bottom-color:#E63959!important;
-}
-div[data-testid="stFileUploader"] {
-  background:rgba(48,15,29,.55);border:1px dashed rgba(255,113,133,.4);
-  border-radius:16px;padding:12px;
-}
-div[data-testid="stAlert"] {border-radius:14px;}
-hr {border-color:rgba(255,113,133,.18)!important;}
-.glass {
-  background:linear-gradient(145deg,rgba(83,27,49,.68),rgba(37,12,23,.70));
-  border:1px solid rgba(255,113,133,.22);border-radius:20px;
-  padding:22px;box-shadow:0 14px 42px rgba(0,0,0,.22);
-  backdrop-filter:blur(14px);
-}
-.hero {
-  background:radial-gradient(circle at 85% 20%,rgba(255,113,133,.22),transparent 32%),
-  linear-gradient(120deg,rgba(83,20,43,.95),rgba(35,10,21,.95));
-  border:1px solid rgba(255,113,133,.30);border-radius:24px;
-  padding:30px;box-shadow:0 18px 50px rgba(0,0,0,.25);
-}
-.eyebrow {color:#FF91A2;font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;}
-.subtle {color:#D7BAC2!important;font-size:13px;}
-.pill {display:inline-block;padding:6px 11px;border-radius:30px;
-background:rgba(230,57,89,.16);border:1px solid rgba(255,113,133,.3);
-color:#FFC2CC;font-size:12px;font-weight:700;}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+:root{--bg:#10050B;--panel:#2A0A17;--panel2:#3A0C20;--red:#F21D55;--red2:#FF456F;--text:#FFF7FA;--muted:#D9BFC8;--line:rgba(255,47,103,.32)}
+html,body,[class*="css"]{font-family:Inter,sans-serif}
+.stApp{background:radial-gradient(ellipse at 88% 50%,rgba(146,10,49,.22),transparent 38%),radial-gradient(ellipse at 3% 0%,rgba(100,10,39,.26),transparent 36%),linear-gradient(120deg,#0C0308,#18050D 58%,#10040A);color:var(--text)}
+[data-testid="stHeader"]{background:rgba(12,3,8,.72)}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#230713 0%,#17040D 100%);border-right:1px solid rgba(255,38,94,.48)}
+[data-testid="stSidebar"]>div{padding-top:1rem}
+[data-testid="stSidebar"] *{color:var(--text)}
+.block-container{padding-top:1.25rem;padding-bottom:2.5rem;max-width:1700px}
+h1,h2,h3,h4,h5{color:#fff!important;letter-spacing:-.5px}
+p,li,label,.stMarkdown,.stCaption{color:#F4E5EA}
+.stCaption,small{color:var(--muted)!important}
+[data-testid="stMetric"]{background:linear-gradient(145deg,rgba(87,12,39,.76),rgba(35,7,19,.86));border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 12px 35px rgba(0,0,0,.2)}
+[data-testid="stMetricLabel"]{color:#E9C8D3!important}[data-testid="stMetricValue"]{color:#fff!important}
+.stButton>button,.stDownloadButton>button{background:linear-gradient(110deg,#F31D56,#B90B42)!important;color:#fff!important;border:1px solid rgba(255,111,148,.5)!important;border-radius:14px!important;font-weight:700!important;min-height:43px;box-shadow:0 6px 22px rgba(242,29,85,.22);transition:all .18s ease}
+.stButton>button:hover,.stDownloadButton>button:hover{background:linear-gradient(110deg,#FF4777,#D20E4D)!important;transform:translateY(-1px);box-shadow:0 8px 26px rgba(242,29,85,.38)}
+[data-testid="stSidebar"] .stButton>button{background:linear-gradient(110deg,rgba(75,24,43,.84),rgba(43,13,27,.92))!important;border:1px solid rgba(255,92,130,.10)!important;text-align:left!important;justify-content:flex-start!important;border-radius:13px!important;min-height:42px;padding-left:18px!important;margin:2px 0!important;box-shadow:none!important}
+[data-testid="stSidebar"] .stButton>button[kind="primary"]{background:linear-gradient(110deg,#F3225B,#C40B48)!important;border:1px solid #FF5C8A!important;box-shadow:0 5px 20px rgba(240,24,83,.3)!important}
+.stTextInput input,.stTextArea textarea,.stSelectbox div[data-baseweb="select"],.stNumberInput input{background:rgba(25,5,14,.9)!important;color:#fff!important;border:1px solid rgba(255,90,132,.3)!important;border-radius:11px!important}
+.stTextInput input::placeholder,.stTextArea textarea::placeholder{color:#BFA3AC!important}
+.stRadio label,.stCheckbox label{color:#F8E9ED!important}
+div[data-baseweb="tab-list"]{gap:8px}button[data-baseweb="tab"]{color:#EAD5DB!important}button[data-baseweb="tab"][aria-selected="true"]{color:#FF829F!important;border-bottom-color:#F21D55!important}
+div[data-testid="stFileUploader"]{background:rgba(48,8,25,.58);border:1px dashed rgba(255,80,125,.42);border-radius:16px;padding:12px}
+div[data-testid="stAlert"]{border-radius:14px}hr{border-color:rgba(255,70,116,.22)!important}
+.glass{background:linear-gradient(145deg,rgba(105,13,46,.74),rgba(37,6,20,.88));border:1px solid rgba(255,65,112,.48);border-radius:20px;padding:20px;box-shadow:0 14px 42px rgba(0,0,0,.24);backdrop-filter:blur(14px)}
+.hero{position:relative;overflow:hidden;background:radial-gradient(circle at 88% 48%,rgba(255,25,90,.42),transparent 30%),radial-gradient(circle at 72% 70%,rgba(177,12,63,.34),transparent 40%),linear-gradient(110deg,rgba(78,7,32,.98),rgba(30,4,16,.98));border:1px solid rgba(255,50,105,.55);border-radius:24px;padding:32px 34px;min-height:285px;box-shadow:0 18px 50px rgba(0,0,0,.32)}
+.hero h1{font-size:clamp(32px,3.4vw,54px)!important;line-height:1.08!important;margin:14px 0!important;max-width:760px}
+.hero-copy{position:relative;z-index:2;max-width:66%}.hero-mark{position:absolute;right:3%;top:8%;height:84%;width:30%;object-fit:contain;filter:drop-shadow(0 0 22px rgba(255,22,89,.65));opacity:.96}
+.eyebrow{color:#FF3B72;font-size:13px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}.subtle{color:#D9BFC8!important;font-size:13px}
+.pill{display:inline-block;padding:7px 13px;border-radius:30px;background:rgba(242,29,85,.18);border:1px solid rgba(255,77,124,.5);color:#FFC6D4;font-size:12px;font-weight:800}
+.profile-card{background:linear-gradient(145deg,rgba(100,22,51,.65),rgba(38,9,24,.9));border:1px solid rgba(255,91,133,.23);border-radius:18px;padding:12px;margin:12px 0 18px}
+.section-line{display:flex;align-items:center;gap:16px;margin:22px 0 12px}.section-line h3{font-size:23px;margin:0;white-space:nowrap}.section-line span{height:1px;flex:1;background:linear-gradient(90deg,#F21D55,rgba(242,29,85,.08))}
+.quick-card{min-height:102px;padding:18px 17px;background:linear-gradient(120deg,rgba(128,14,54,.78),rgba(42,7,23,.92));border:1px solid rgba(255,69,118,.58);border-radius:18px;box-shadow:0 9px 25px rgba(0,0,0,.2)}
+.quick-card h4{font-size:17px;margin:0 0 5px}.quick-card p{font-size:12px;margin:0;color:#E5C9D2}
+.project-card{background:linear-gradient(110deg,rgba(61,18,37,.82),rgba(31,8,20,.9));border:1px solid rgba(255,91,133,.24);border-radius:18px;padding:18px 20px;margin:8px 0}
 </style>
 """, unsafe_allow_html=True)
 
@@ -398,28 +355,29 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
 # =========================================================
 pages = ["Dashboard","AI Story","Character Studio","Scene Studio","Voice Studio","Music Studio","Video Studio","My Projects","My Profile"]
 with st.sidebar:
-    st.markdown('<div style="padding:8px 4px 22px"><div style="font-size:12px;color:#FF91A2;letter-spacing:2px;font-weight:800">CREATIVE AI PLATFORM</div><div style="font-size:23px;font-weight:800;color:white;margin-top:5px">Story Studio</div><div style="font-size:12px;color:#D7BAC2">Ruby Edition</div></div>', unsafe_allow_html=True)
-    st.markdown('<div class="eyebrow">WORKSPACE</div>', unsafe_allow_html=True)
+    st.image("app_logo.png", use_container_width=True)
+    sidebar_profile = st.session_state.auth_user or {}
+    sidebar_metadata = sidebar_profile.get("user_metadata") or {}
+    sidebar_avatar = sidebar_metadata.get("avatar_url") or sidebar_metadata.get("picture") or sidebar_metadata.get("photo_url")
+    sidebar_name = sidebar_metadata.get("full_name") or sidebar_metadata.get("name") or sidebar_metadata.get("given_name") or "Creator"
+    st.markdown('<div class="profile-card">', unsafe_allow_html=True)
+    pcol, ncol = st.columns([1, 2.5])
+    with pcol:
+        if sidebar_avatar:
+            st.image(sidebar_avatar, width=54)
+        else:
+            st.markdown('<div style="width:50px;height:50px;border-radius:50%;background:#8F2945;display:flex;align-items:center;justify-content:center;font-weight:800;color:white">C</div>', unsafe_allow_html=True)
+    with ncol:
+        st.markdown(f'<div style="font-weight:800;padding-top:5px">{sidebar_name}</div><span class="pill">Google Account</span>', unsafe_allow_html=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown('<div class="eyebrow" style="padding:2px 8px 8px">WORKSPACE</div>', unsafe_allow_html=True)
     for nav_page in pages:
         if st.button(nav_page, key="nav_" + nav_page.replace(" ", "_"), use_container_width=True,
                      type="primary" if st.session_state.page == nav_page else "secondary"):
             st.session_state.page = nav_page
             st.rerun()
-    st.markdown("---")
-    sidebar_profile = st.session_state.auth_user or {}
-    sidebar_metadata = sidebar_profile.get("user_metadata") or {}
-    sidebar_avatar = sidebar_metadata.get("avatar_url") or sidebar_metadata.get("picture") or sidebar_metadata.get("photo_url")
-    sidebar_name = sidebar_metadata.get("full_name") or sidebar_metadata.get("name") or sidebar_metadata.get("given_name") or "Creator"
-    profile_col, name_col = st.columns([1, 3])
-    with profile_col:
-        if sidebar_avatar:
-            st.image(sidebar_avatar, width=48)
-        else:
-            st.markdown('<div style="width:44px;height:44px;border-radius:50%;background:#8F2945;display:flex;align-items:center;justify-content:center;font-weight:800;color:white">C</div>', unsafe_allow_html=True)
-    with name_col:
-        st.markdown(f"**{sidebar_name}**")
-        st.caption("Google Profile")
-    st.markdown(f'<div class="pill">{st.session_state.credits} credits</div>', unsafe_allow_html=True)
+    st.markdown('<div style="height:1px;background:rgba(255,80,125,.25);margin:14px 4px"></div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="text-align:center;padding:8px"><span class="pill">{st.session_state.credits} Credits</span></div>', unsafe_allow_html=True)
     if st.button("Log out", use_container_width=True):
         try: sb.auth.sign_out()
         except Exception: pass
@@ -430,12 +388,12 @@ with st.sidebar:
         st.query_params["sb_session"] = st.session_state.sb_namespace
         st.rerun()
 
-# Top bar
+# Compact top line, like the reference dashboard.
 top1, top2 = st.columns([4,1])
 with top1:
-    st.markdown('<div class="eyebrow">AI POWERED CREATION WORKSPACE</div>', unsafe_allow_html=True)
+    st.markdown('<div class="eyebrow" style="padding:8px 2px">AI POWERED CREATION WORKSPACE</div>', unsafe_allow_html=True)
 with top2:
-    st.markdown(f'<div style="text-align:right"><span class="pill">● ONLINE &nbsp; {st.session_state.credits} CREDITS</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="text-align:right;padding-top:3px"><span class="pill">● ONLINE &nbsp; · &nbsp; {st.session_state.credits} CREDITS</span></div>', unsafe_allow_html=True)
 
 page = st.session_state.page
 
@@ -443,20 +401,19 @@ page = st.session_state.page
 # DASHBOARD
 # =========================================================
 if page == "Dashboard":
-    st.markdown("""
+    st.markdown(f"""
     <div class="hero">
-      <div class="eyebrow">YOUR CREATIVE COMMAND CENTER</div>
-      <h1 style="font-size:38px;margin:10px 0">Bring Your Stories to Life </h1>
-      <p class="subtle" style="font-size:15px">Create cinematic cartoon stories with AI — from the first idea to the final video.</p>
-      <span class="pill">RUBY RED GLASS STUDIO</span>
-    </div>""", unsafe_allow_html=True)
-    st.write("")
-    c1,c2,c3=st.columns(3)
-    c1.metric("Available Credits",st.session_state.credits,"Ready to create")
-    c2.metric("Projects This Session",len(st.session_state.projects),"Your workspace")
-    c3.metric("Creation Studio","8 Tools","Story to video")
-    st.write("")
-    st.subheader("Quick Create")
+      <div class="hero-copy">
+        <div class="eyebrow">YOUR CREATIVE COMMAND CENTER</div>
+        <h1>Bring Your Stories to Life</h1>
+        <p class="subtle" style="font-size:17px;line-height:1.55">Create cinematic cartoon stories with AI —<br>from the first idea to the final video.</p>
+        <span class="pill">RUBY RED GLASS STUDIO</span>
+      </div>
+      <img class="hero-mark" src="app_logo_mark.png" />
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown('<div class="section-line"><h3>Quick Create</h3><span></span><small>Choose a Studio to get started</small></div>', unsafe_allow_html=True)
     quick_tools = [
         ("AI Story Generator", "Write an engaging story", "AI Story"),
         ("Character Studio", "Design consistent characters", "Character Studio"),
@@ -466,20 +423,24 @@ if page == "Dashboard":
         ("Video Studio", "Join clips and add audio", "Video Studio"),
     ]
     for row in range(0, len(quick_tools), 3):
-        cols = st.columns(3)
+        cols = st.columns(3, gap="medium")
         for col, item in zip(cols, quick_tools[row:row+3]):
             with col:
-                st.markdown(f'<div class="glass" style="min-height:118px;padding:18px 18px 10px"><h3 style="margin:0 0 6px">{item[0]}</h3><p class="subtle" style="margin:0">{item[1]}</p></div>', unsafe_allow_html=True)
-                if st.button("Open " + item[0], key="open_" + item[2], use_container_width=True):
+                st.markdown(f'<div class="quick-card"><h4>{item[0]}</h4><p>{item[1]}</p></div>', unsafe_allow_html=True)
+                if st.button("Open Studio  →", key="open_" + item[2], use_container_width=True):
                     st.session_state.page = item[2]
                     st.rerun()
-    st.write("")
-    st.subheader(" Recent Projects")
+
+    st.markdown('<div class="section-line"><h3>Recent Projects</h3><span></span></div>', unsafe_allow_html=True)
     if st.session_state.projects:
         for p in st.session_state.projects[:5]:
-            with st.expander(f"{p['title']}  ·  {p['kind']}  ·  {p['created']}"):
-                st.write(p["content"])
-    else: st.info("Your generated stories and prompts will appear here during this session.")
+            st.markdown('<div class="project-card">', unsafe_allow_html=True)
+            st.markdown(f"**{p['title']}**  ·  {p['kind']}  ")
+            st.caption(p['created'])
+            st.write(p["content"][:500] + ("..." if len(p["content"]) > 500 else ""))
+            st.markdown('</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="project-card"><span style="color:#F4E5EA">Your generated stories and prompts will appear here during this session.</span></div>', unsafe_allow_html=True)
 
 # =========================================================
 # AI STORY
