@@ -60,27 +60,33 @@ if st.session_state.auth_user is None:
             key="login_password"
         )
 
-        if st.button("Login", use_container_width=True):
-            try:
-                response = supabase.auth.sign_in_with_password({
-                    "email": login_email,
-                    "password": login_password
-                })
+       
+if st.button("✨ Generate Story", use_container_width=True):
 
-                st.session_state.auth_user = response.user
+    if not topic.strip():
+        st.warning("Please enter a story topic.")
 
-                if response.session:
-                    st.session_state.access_token = response.session.access_token
-                    st.session_state.refresh_token = response.session.refresh_token
+    else:
+        try:
+            with st.spinner("Writing your story..."):
+                new_story = ask_ai(prompt)
 
-                st.rerun()
+                remaining = deduct_credits(2)
 
-            except Exception as e:
-                st.error(f"Login failed: {e}")
+                if remaining is not None:
+                    st.session_state.story = new_story
+                    st.session_state.characters = ""
+                    st.session_state.scenes = ""
+                    st.session_state.voice_bytes = None
+                    st.session_state.music_bytes = None
+                    st.session_state.final_video = None
+                    st.session_state.mixed_video = None
 
-            except Exception as e:
-                st.error(f"Login failed: {e}")
+                    st.success("Story created! 2 credits used.")
+                    st.rerun()
 
+        except Exception as e:
+            st.error(str(e))
     with signup_tab:
         signup_email = st.text_input(
             "Your Email",
