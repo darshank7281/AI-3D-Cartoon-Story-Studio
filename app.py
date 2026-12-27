@@ -122,6 +122,18 @@ st.rerun()
 # =====================================
 # USER CREDIT BALANCE
 # =====================================
+
+# RESTORE AUTHENTICATED SUPABASE SESSION
+try:
+    if st.session_state.get("access_token"):
+        supabase.auth.set_session(
+            st.session_state.access_token,
+            st.session_state.refresh_token
+        )
+except Exception as e:
+    st.error(f"Session restore failed: {e}")
+    st.stop()
+
 user_id = st.session_state.auth_user.id
 
 st.sidebar.success(
