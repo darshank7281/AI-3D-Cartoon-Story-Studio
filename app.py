@@ -1,5 +1,15 @@
 
 import streamlit as st
+import os
+import io
+import re
+import wave
+import asyncio
+import tempfile
+import subprocess
+import numpy as np
+import edge_tts
+import imageio_ffmpeg
 from google import genai
 
 st.set_page_config(
@@ -9,25 +19,51 @@ st.set_page_config(
 )
 
 st.title("🎬 AI 3D Cartoon Story Studio")
-st.write("Your complete AI cartoon story production studio.")
+st.caption("Create stories, characters, Hindi voice and complete videos in one place.")
 
+# -------------------------------
+# GEMINI SETUP
+# -------------------------------
 try:
-    api_key = st.secrets["GEMINI_API_KEY"]
-    client = genai.Client(api_key=api_key)
+    API_KEY = st.secrets["GEMINI_API_KEY"]
+    MODEL = st.secrets.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    client = genai.Client(api_key=API_KEY)
 except Exception:
-    st.error("Gemini API Key not found. Check Streamlit Secrets.")
-    st.stop()
+    client = None
+    MODEL = "gemini-3.5-flash-lite"
 
-if "story" not in st.session_state:
-    st.session_state.story = ""
+def ask_ai(prompt):
+    if client is None:
+        raise ValueError(
+            "Gemini API Key missing. Check Streamlit Settings > Secrets."
+        )
+    response = client.models.generate_content(
+        model=MODEL,
+        contents=prompt
+    )
+    return response.text or "No response received."
 
-if "characters" not in st.session_state:
-    st.session_state.characters = ""
+# -------------------------------
+# SESSION STATE
+# -------------------------------
+defaults = {
+    "story": "",
+    "characters": "",
+    "scenes": "",
+    "voice_bytes": None,
+    "music_bytes": None,
+    "final_video": None,
+    "mixed_video": None
+}
 
-if "scenes" not in st.session_state:
-    st.session_state.scenes = ""
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-st.sidebar.header("Story Settings")
+# -------------------------------
+# SIDEBAR SETTINGS
+# -------------------------------
+st.sidebar.header("⚙️ Story Settings")
 
 language = st.sidebar.selectbox(
     "Story Language",
@@ -40,351 +76,508 @@ style = st.sidebar.selectbox(
 )
 
 duration = st.sidebar.selectbox(
-    "Total Video Duration",
-    ["1 Minute", "5 Minutes", "10 Minutes", "15 Minutes"]
+    "Video Duration",
+    [1, 5, 10, 15]
 )
 
 audience = st.sidebar.selectbox(
-    "Target Audience",
+    "Audience",
     ["Children", "Family", "All Ages"]
 )
 
+# -------------------------------
+# 1. STORY GENERATOR
+# -------------------------------
+st.header("📖 1. AI Story Generator")
+
 topic = st.text_input(
-    "Enter Story Topic",
-    placeholder="Magical Forest and Brave Rabbit"
+    "Enter your story topic",
+    placeholder="Example: The magical forest and the brave rabbit"
 )
 
-st.divider()
-
-# STORY GENERATOR
-
-st.header("📖 1. Story Generator")
-
-if st.button("✨ Generate Complete Story", type="primary"):
+if st.button("✨ Generate Story", use_container_width=True):
     if not topic.strip():
         st.warning("Please enter a story topic.")
     else:
         prompt = f"""
-Create a complete original cartoon story.
+Create an engaging original {language} story for {audience}.
 
 Topic: {topic}
-Language: {language}
-Animation: {style}
-Duration: {duration}
-Audience: {audience}
+Animation style: {style}
+Target video duration: {duration} minutes.
 
-Include:
-1. Attractive title.
-2. Interesting opening hook.
-3. Complete story.
-4. Important character names.
-5. Scene-by-scene story breakdown.
-6. Narrator dialogues.
-7. Character dialogues.
-8. Emotional ending.
-
-Make it engaging, original and child-friendly.
-Maintain consistent character appearances.
+Requirements:
+- Start with a powerful hook.
+- Make the story interesting and emotional.
+- Include a clear beginning, middle and ending.
+- Use simple language suitable for the audience.
+- Include narrator narration and character dialogues.
+- Keep character names and personalities consistent.
+- Divide the story into scenes.
+- Make it suitable for a YouTube animated video.
 """
-        with st.spinner("Gemini is creating your story..."):
-            try:
-                response = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=prompt
-                )
-                st.session_state.story = response.text
+        try:
+            with st.spinner("Writing your story..."):
+                st.session_state.story = ask_ai(prompt)
                 st.session_state.characters = ""
                 st.session_state.scenes = ""
-                st.success("Story created successfully!")
-            except Exception as e:
-                st.error(f"Gemini Error: {e}")
+                st.session_state.voice_bytes = None
+                st.session_state.final_video = None
+                st.session_state.mixed_video = None
+            st.success("Story created!")
+        except Exception as e:
+            st.error(str(e))
 
 if st.session_state.story:
-    st.subheader("Your Complete Story")
-    st.markdown(st.session_state.story)
-
+    st.text_area(
+        "Your Generated Story",
+        value=st.session_state.story,
+        height=300
+    )
     st.download_button(
         "⬇️ Download Story",
-        data=st.session_state.story,
-        file_name="cartoon_story.txt",
-        mime="text/plain"
+        st.session_state.story,
+        file_name="story.txt"
     )
 
-    st.divider()
+# -------------------------------
+# 2. CHARACTER DESIGN
+# -------------------------------
+st.divider()
+st.header("🎨 2. Character Design Generator")
 
-    # CHARACTER DESIGN
-
-    st.header("🎭 2. Character Design Generator")
-
-    if st.button("🎨 Generate Character Designs"):
+if st.button("Generate Character Designs", use_container_width=True):
+    if not st.session_state.story:
+        st.warning("Generate a story first.")
+    else:
         prompt = f"""
-Read this story and identify all important characters:
+Read this story and identify every important character.
 
+For each character provide:
+1. Character name
+2. Age or approximate age
+3. Appearance, face, hair, clothes and colors
+4. Personality
+5. Full-body front-facing English image generation prompt.
+
+Style: {style}.
+Make each character visually distinctive.
+Keep character appearance consistent across all scenes.
+
+Story:
 {st.session_state.story}
-
-For every character provide:
-1. Name and role.
-2. Age and height.
-3. Body shape.
-4. Face and eyes.
-5. Hair or fur.
-6. Clothes and accessories.
-7. Personality.
-8. Unique identifying features.
-9. A detailed standalone image generation prompt.
-
-Image prompt requirements:
-- High quality 3D cartoon animation.
-- Full body standing pose.
-- Front facing character.
-- Clear facial expression.
-- Clean simple background.
-- Detailed clothing and colours.
-- Consistent character appearance.
-- No text or watermark.
-
-Write prompts in English for better image generation.
-Keep explanations in {language}.
 """
-        with st.spinner("Designing characters..."):
-            try:
-                result = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=prompt
-                )
-                st.session_state.characters = result.text
-                st.success("Character designs ready!")
-            except Exception as e:
-                st.error(f"Character Error: {e}")
+        try:
+            with st.spinner("Designing characters..."):
+                st.session_state.characters = ask_ai(prompt)
+            st.success("Character designs created!")
+        except Exception as e:
+            st.error(str(e))
 
-    if st.session_state.characters:
-        st.markdown(st.session_state.characters)
-
-        st.download_button(
-            "⬇️ Download Character Prompts",
-            data=st.session_state.characters,
-            file_name="character_designs.txt",
-            mime="text/plain"
-        )
-
-    st.divider()
-
-    # VIDEO SCENE GENERATOR
-
-    st.header("🎬 3. Scene-by-Scene Video Production")
-
-    st.info(
-        "Each scene is planned for 1 minute (60 seconds). "
-        "The generated prompts can be used in Google Flow."
+if st.session_state.characters:
+    st.text_area(
+        "Character Designs and Image Prompts",
+        value=st.session_state.characters,
+        height=350
+    )
+    st.download_button(
+        "⬇️ Download Character Prompts",
+        st.session_state.characters,
+        file_name="character_prompts.txt"
     )
 
-    if st.button("🎥 Generate All Video Scenes", type="primary"):
-        character_info = (
-            st.session_state.characters
-            if st.session_state.characters
-            else "Identify characters from the story and maintain consistent designs."
-        )
+# -------------------------------
+# 3. SCENE GENERATOR
+# -------------------------------
+st.divider()
+st.header("🎥 3. Scene-by-Scene Video Prompts")
 
-        scene_prompt = f"""
-You are a professional 3D animated cartoon film director.
+if st.button("Generate Video Scenes", use_container_width=True):
+    if not st.session_state.story:
+        st.warning("Generate a story first.")
+    else:
+        prompt = f"""
+Convert this story into a scene-by-scene video production script.
 
-Create a complete scene-by-scene video production plan
-for this story:
+Target duration: {duration} minutes.
+Create approximately {duration} scenes, each around 60 seconds.
+Animation style: {style}.
+Language for narration and dialogue: {language}.
 
-{st.session_state.story}
+For every scene provide:
+- Scene number and title
+- Visual action
+- Characters present
+- Detailed English text-to-video prompt
+- Camera movement
+- Narrator dialogue
+- Character dialogue
+- Background music mood
+- Sound effects
+- Continuity instructions
+
+Keep character appearance, clothing, locations and visual style consistent.
+Make the prompts detailed and ready to copy into a video generator.
 
 CHARACTER DESIGNS:
-{character_info}
+{st.session_state.characters}
 
-Animation style: {style}
-Language: {language}
-Total video duration: {duration}
-Target audience: {audience}
-
-IMPORTANT:
-Every scene must have a duration of exactly 60 seconds.
-Create the appropriate number of scenes for the total duration.
-For example, 10 minutes means 10 scenes.
-
-For EVERY scene use this format:
-
-SCENE NUMBER AND TITLE:
-
-DURATION:
-60 seconds.
-
-STORY ACTION:
-Explain exactly what happens in this scene.
-
-CHARACTERS:
-Describe which characters appear.
-Keep their appearance exactly consistent.
-
-VIDEO GENERATION PROMPT:
-Write a detailed English prompt for 3D cartoon video generation.
-Include character appearance, location, actions,
-facial expressions, lighting, environment and visual continuity.
-
-CAMERA:
-Describe camera angle, movement and shots.
-
-NARRATOR DIALOGUE:
-Write complete natural {language} narration
-covering the full scene.
-
-CHARACTER DIALOGUES:
-Write dialogue with character names.
-If nobody speaks, write No dialogue.
-
-BACKGROUND MUSIC:
-Describe suitable music.
-
-SOUND EFFECTS:
-Describe suitable sound effects.
-
-CONTINUITY:
-Explain how this scene connects to the next scene.
-
-Make every scene detailed and visually interesting.
-Do not change character clothes, colours, faces or proportions.
-Do not skip important story events.
-Keep all dialogue suitable for the selected audience.
+STORY:
+{st.session_state.story}
 """
+        try:
+            with st.spinner("Creating scene prompts..."):
+                st.session_state.scenes = ask_ai(prompt)
+            st.success("Scene prompts created!")
+        except Exception as e:
+            st.error(str(e))
 
-        with st.spinner("Creating detailed 60-second scenes..."):
-            try:
-                result = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=scene_prompt
-                )
-                st.session_state.scenes = result.text
-                st.success("Video scene plan created!")
-            except Exception as e:
-                st.error(f"Scene Error: {e}")
-
-    if st.session_state.scenes:
-        st.subheader("🎞️ Complete Video Scene Plan")
-        st.markdown(st.session_state.scenes)
-
-        st.download_button(
-            "⬇️ Download All Scene Prompts",
-            data=st.session_state.scenes,
-            file_name="video_scene_prompts.txt",
-            mime="text/plain"
-        )
-
-        st.caption(
-            "Note: These are video prompts, not generated video clips. "
-            "Use them in Google Flow to create the actual videos."
-        )
-
-st.divider()
-st.caption("AI 3D Cartoon Story Studio | Production Edition")
-
-
-# ==========================================
-# 4. VIDEO UPLOAD AND AUTOMATIC MERGER
-# ==========================================
-
-import os
-import tempfile
-import subprocess
-import imageio_ffmpeg
-
-st.divider()
-st.header("🎞️ 4. Video Upload & Final Movie Maker")
-
-st.write(
-    "Upload your scene videos in the correct order "
-    "and combine them into one Full HD YouTube video."
-)
-
-st.info(
-    "Tip: Name your clips 01_scene.mp4, 02_scene.mp4, "
-    "03_scene.mp4 so they are joined in the correct order."
-)
-
-uploaded_clips = st.file_uploader(
-    "Upload Scene Video Clips",
-    type=["mp4", "mov"],
-    accept_multiple_files=True,
-    help="Upload your Google Flow scene clips."
-)
-
-if uploaded_clips:
-
-    st.write(f"Total clips uploaded: {len(uploaded_clips)}")
-
-    sorted_clips = sorted(
-        uploaded_clips,
-        key=lambda clip: clip.name.lower()
+if st.session_state.scenes:
+    st.text_area(
+        "Scene-by-Scene Production Script",
+        value=st.session_state.scenes,
+        height=500
+    )
+    st.download_button(
+        "⬇️ Download All Scene Prompts",
+        st.session_state.scenes,
+        file_name="scene_prompts.txt"
     )
 
-    for index, clip in enumerate(sorted_clips, start=1):
-        st.write(f"{index}. {clip.name}")
+# -------------------------------
+# 4. HINDI AI VOICE
+# -------------------------------
+st.divider()
+st.header("🎙️ 4. AI Narrator Voice")
 
-    if st.button("🎬 Create Final 1080p Video", type="primary"):
+voice_text = st.text_area(
+    "Narrator Script",
+    value=st.session_state.story,
+    height=200,
+    key="narrator_script"
+)
 
+voice_type = st.selectbox(
+    "Select Narrator Voice",
+    ["Male Hindi Voice", "Female Hindi Voice"]
+)
+
+if st.button("Generate Hindi AI Voice", use_container_width=True):
+    if not voice_text.strip():
+        st.warning("Enter narrator text first.")
+    else:
+        voice_name = (
+            "hi-IN-MadhurNeural"
+            if voice_type == "Male Hindi Voice"
+            else "hi-IN-SwaraNeural"
+        )
+
+        async def make_voice():
+            communicate = edge_tts.Communicate(
+                voice_text,
+                voice_name
+            )
+            audio_buffer = io.BytesIO()
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_buffer.write(chunk["data"])
+            return audio_buffer.getvalue()
+
+        try:
+            with st.spinner("Generating Hindi voice..."):
+                st.session_state.voice_bytes = asyncio.run(make_voice())
+            st.success("Hindi voice generated!")
+        except Exception as e:
+            st.error(f"Voice generation failed: {e}")
+
+if st.session_state.voice_bytes:
+    st.audio(st.session_state.voice_bytes, format="audio/mp3")
+    st.download_button(
+        "⬇️ Download Hindi Voice",
+        st.session_state.voice_bytes,
+        file_name="hindi_narrator.mp3",
+        mime="audio/mpeg"
+    )
+
+# -------------------------------
+# 5. BACKGROUND MUSIC GENERATOR
+# -------------------------------
+st.divider()
+st.header("🎵 5. Background Music Generator")
+
+music_style = st.selectbox(
+    "Music Mood",
+    ["Horror", "Happy", "Emotional", "Adventure", "Fantasy"]
+)
+
+music_duration = st.slider(
+    "Music Duration (Minutes)",
+    1, 15, duration
+)
+
+music_volume = st.slider(
+    "Music Volume",
+    5, 100, 25
+)
+
+def create_music(style_name, minutes, volume):
+    sample_rate = 22050
+    count = sample_rate * minutes * 60
+    t = np.arange(count, dtype=np.float32) / sample_rate
+
+    frequencies = {
+        "Horror": [55, 65.4, 82.4],
+        "Happy": [261.6, 329.6, 392],
+        "Emotional": [220, 261.6, 329.6],
+        "Adventure": [110, 146.8, 196],
+        "Fantasy": [261.6, 329.6, 392, 523.2]
+    }
+
+    audio = np.zeros(count, dtype=np.float32)
+
+    for index, freq in enumerate(frequencies[style_name]):
+        audio += (
+            np.sin(2 * np.pi * freq * t)
+            * (0.35 / (index + 1))
+        )
+
+    fade = min(sample_rate * 3, count // 2)
+    envelope = np.ones(count, dtype=np.float32)
+    envelope[:fade] = np.linspace(0, 1, fade)
+    envelope[-fade:] = np.linspace(1, 0, fade)
+
+    audio *= envelope
+    audio *= volume / 100
+    audio = np.clip(audio, -1, 1)
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes((audio * 32767).astype(np.int16).tobytes())
+
+    return buffer.getvalue()
+
+if st.button("🎼 Generate Background Music", use_container_width=True):
+    try:
+        with st.spinner("Creating background music..."):
+            st.session_state.music_bytes = create_music(
+                music_style,
+                music_duration,
+                music_volume
+            )
+        st.success("Background music created!")
+    except Exception as e:
+        st.error(str(e))
+
+if st.session_state.music_bytes:
+    st.audio(st.session_state.music_bytes, format="audio/wav")
+    st.download_button(
+        "⬇️ Download Background Music",
+        st.session_state.music_bytes,
+        file_name="background_music.wav",
+        mime="audio/wav"
+    )
+
+# -------------------------------
+# 6. VIDEO UPLOAD AND JOIN
+# -------------------------------
+st.divider()
+st.header("🎞️ 6. Upload and Join Video Clips")
+
+st.info(
+    "Upload clips in scene order. Name them 01_scene.mp4, "
+    "02_scene.mp4, 03_scene.mp4 and so on."
+)
+
+clips = st.file_uploader(
+    "Upload your scene videos",
+    type=["mp4", "mov"],
+    accept_multiple_files=True,
+    key="story_video_clips"
+)
+
+if st.button("Join All Video Clips", use_container_width=True):
+    if not clips:
+        st.warning("Upload at least one video clip.")
+    else:
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-        with st.spinner(
-            "Combining and rendering your Full HD video. Please wait..."
-        ):
-
-            try:
-                with tempfile.TemporaryDirectory() as temp_dir:
-
-                    concat_file = os.path.join(
-                        temp_dir, "clips.txt"
-                    )
-
-                    output_file = os.path.join(
-                        temp_dir, "final_video.mp4"
-                    )
-
-                    file_lines = []
+        try:
+            with st.spinner("Joining and converting clips to 1080p..."):
+                with tempfile.TemporaryDirectory() as temp:
+                    normalized = []
 
                     for index, clip in enumerate(
-                        sorted_clips, start=1
+                        sorted(clips, key=lambda x: x.name.lower())
                     ):
-                        clip_path = os.path.join(
-                            temp_dir, f"clip_{index:03d}.mp4"
+                        source = os.path.join(temp, f"source_{index}.mp4")
+                        target = os.path.join(temp, f"clip_{index}.mp4")
+
+                        with open(source, "wb") as file:
+                            file.write(clip.getvalue())
+
+                        command = [
+                            ffmpeg, "-y",
+                            "-i", source,
+                            "-vf",
+                            "scale=1920:1080:force_original_aspect_ratio=decrease,"
+                            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,"
+                            "setsar=1,fps=30",
+                            "-an",
+                            "-c:v", "libx264",
+                            "-preset", "ultrafast",
+                            "-pix_fmt", "yuv420p",
+                            target
+                        ]
+
+                        result = subprocess.run(
+                            command,
+                            capture_output=True,
+                            text=True,
+                            timeout=900
                         )
+                        if result.returncode != 0:
+                            raise Exception(result.stderr[-2000:])
 
-                        with open(clip_path, "wb") as f:
-                            f.write(clip.getbuffer())
+                        normalized.append(target)
 
-                        safe_path = clip_path.replace(
-                            "\\", "/"
-                        ).replace("'", "'\\''")
+                    list_path = os.path.join(temp, "clips.txt")
+                    with open(list_path, "w") as file:
+                        for path in normalized:
+                            file.write(f"file '{path}'\n")
 
-                        file_lines.append(
-                            f"file '{safe_path}'"
-                        )
+                    output = os.path.join(temp, "joined.mp4")
 
-                    with open(
-                        concat_file, "w", encoding="utf-8"
-                    ) as f:
-                        f.write("\n".join(file_lines))
+                    result = subprocess.run(
+                        [
+                            ffmpeg, "-y",
+                            "-f", "concat",
+                            "-safe", "0",
+                            "-i", list_path,
+                            "-c", "copy",
+                            "-movflags", "+faststart",
+                            output
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=1800
+                    )
+
+                    if result.returncode != 0:
+                        raise Exception(result.stderr[-2000:])
+
+                    with open(output, "rb") as file:
+                        st.session_state.final_video = file.read()
+
+            st.success("All video clips joined!")
+        except Exception as e:
+            st.error(f"Video joining failed: {e}")
+
+if st.session_state.final_video:
+    st.video(st.session_state.final_video)
+    st.download_button(
+        "⬇️ Download Joined Video",
+        st.session_state.final_video,
+        file_name="joined_video_1080p.mp4",
+        mime="video/mp4"
+    )
+
+# -------------------------------
+# 7. FINAL VIDEO WITH VOICE + MUSIC
+# -------------------------------
+st.divider()
+st.header("🚀 7. One-Click Final Video Maker")
+
+st.write(
+    "The generated narrator voice and background music "
+    "will be mixed with your joined video."
+)
+
+uploaded_voice = st.file_uploader(
+    "Or upload another narrator MP3 (optional)",
+    type=["mp3", "wav"],
+    key="optional_voice"
+)
+
+uploaded_music = st.file_uploader(
+    "Or upload another music file (optional)",
+    type=["mp3", "wav"],
+    key="optional_music"
+)
+
+voice_level = st.slider(
+    "Narrator Volume",
+    50, 150, 100,
+    key="mix_voice_level"
+)
+
+music_level = st.slider(
+    "Music Volume",
+    0, 100, 20,
+    key="mix_music_level"
+)
+
+if st.button("🎬 Create Final Video", use_container_width=True):
+    voice_data = (
+        uploaded_voice.getvalue()
+        if uploaded_voice
+        else st.session_state.voice_bytes
+    )
+    music_data = (
+        uploaded_music.getvalue()
+        if uploaded_music
+        else st.session_state.music_bytes
+    )
+
+    if not st.session_state.final_video:
+        st.warning("Join your video clips first.")
+    elif not voice_data:
+        st.warning("Generate or upload a narrator voice first.")
+    elif not music_data:
+        st.warning("Generate or upload background music first.")
+    else:
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+        try:
+            with st.spinner("Mixing video, narration and music..."):
+                with tempfile.TemporaryDirectory() as temp:
+                    video_path = os.path.join(temp, "video.mp4")
+                    voice_path = os.path.join(temp, "voice.mp3")
+                    music_path = os.path.join(temp, "music.wav")
+                    output_path = os.path.join(temp, "final.mp4")
+
+                    with open(video_path, "wb") as file:
+                        file.write(st.session_state.final_video)
+
+                    with open(voice_path, "wb") as file:
+                        file.write(voice_data)
+
+                    with open(music_path, "wb") as file:
+                        file.write(music_data)
 
                     command = [
-                        ffmpeg,
-                        "-y",
-                        "-f", "concat",
-                        "-safe", "0",
-                        "-i", concat_file,
-                        "-vf",
-                        "scale=1920:1080:force_original_aspect_ratio=decrease,"
-                        "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,"
-                        "setsar=1,fps=30",
+                        ffmpeg, "-y",
+                        "-i", video_path,
+                        "-i", voice_path,
+                        "-stream_loop", "-1",
+                        "-i", music_path,
+                        "-filter_complex",
+                        f"[1:a]volume={voice_level/100}[voice];"
+                        f"[2:a]volume={music_level/100}[music];"
+                        "[voice][music]amix=inputs=2:duration=longest:"
+                        "dropout_transition=2[audio]",
+                        "-map", "0:v:0",
+                        "-map", "[audio]",
                         "-c:v", "libx264",
-                        "-preset", "veryfast",
-                        "-crf", "20",
+                        "-preset", "ultrafast",
                         "-pix_fmt", "yuv420p",
                         "-c:a", "aac",
                         "-b:a", "192k",
+                        "-shortest",
                         "-movflags", "+faststart",
-                        output_file
+                        output_path
                     ]
 
                     result = subprocess.run(
@@ -395,195 +588,27 @@ if uploaded_clips:
                     )
 
                     if result.returncode != 0:
-                        raise RuntimeError(
-                            result.stderr[-3000:]
-                        )
+                        raise Exception(result.stderr[-2500:])
 
-                    with open(output_file, "rb") as f:
-                        final_video = f.read()
+                    with open(output_path, "rb") as file:
+                        st.session_state.mixed_video = file.read()
 
-                    st.session_state["final_video"] = final_video
-
-                st.success("Your Full HD video is ready!")
-
-            except Exception as e:
-                st.error(f"Video rendering error: {e}")
-
-if "final_video" in st.session_state:
-
-    st.subheader("🎉 Your Final YouTube Video")
-
-    st.video(st.session_state["final_video"])
-
-    st.download_button(
-        "⬇️ Download Final 1080p MP4",
-        data=st.session_state["final_video"],
-        file_name="final_youtube_video_1080p.mp4",
-        mime="video/mp4"
-    )
-    
-# ==============================
-# HINDI AI VOICE GENERATOR
-# ==============================
-import asyncio
-import edge_tts
-import streamlit as st
-
-st.divider()
-st.header("🎙️ Hindi AI Voice Generator")
-
-voice_text = st.text_area(
-    "Enter your Hindi story or narrator dialogue:",
-    height=200,
-    placeholder="यहाँ अपनी कहानी का Narrator Dialogue लिखें..."
-)
-
-voice_type = st.selectbox(
-    "Choose Voice",
-    [
-        "Male Hindi Voice",
-        "Female Hindi Voice"
-    ]
-)
-
-if st.button("Generate Hindi Voice"):
-    if not voice_text.strip():
-        st.warning("Please enter your story dialogue first.")
-    else:
-        voice_name = (
-            "hi-IN-MadhurNeural"
-            if voice_type == "Male Hindi Voice"
-            else "hi-IN-SwaraNeural"
-        )
-
-        async def create_voice():
-            communicate = edge_tts.Communicate(
-                voice_text,
-                voice_name
-            )
-            await communicate.save("hindi_voice.mp3")
-
-        try:
-            with st.spinner("Generating Hindi voice..."):
-                asyncio.run(create_voice())
-
-            with open("hindi_voice.mp3", "rb") as audio_file:
-                audio_bytes = audio_file.read()
-
-            st.audio(audio_bytes, format="audio/mp3")
-
-            st.download_button(
-                "⬇️ Download Hindi Voice MP3",
-                data=audio_bytes,
-                file_name="hindi_voice.mp3",
-                mime="audio/mpeg"
-            )
-
-            st.success("Hindi voice generated successfully!")
-
+            st.success("Your final video is ready!")
         except Exception as e:
-            st.error(f"Voice generation failed: {e}")
+            st.error(f"Final video creation failed: {e}")
 
-
-# =====================================
-# AUTOMATIC BACKGROUND MUSIC GENERATOR
-# =====================================
-import numpy as np
-import wave
-import io
+if st.session_state.mixed_video:
+    st.video(st.session_state.mixed_video)
+    st.download_button(
+        "⬇️ Download Final 1080p Story Video",
+        st.session_state.mixed_video,
+        file_name="Final_Story_Video.mp4",
+        mime="video/mp4",
+        use_container_width=True
+    )
 
 st.divider()
-st.header("🎵 Automatic Background Music Generator")
-
-music_style = st.selectbox(
-    "Choose Background Music Style",
-    ["Horror", "Happy", "Emotional", "Adventure", "Fantasy"],
-    key="music_style"
+st.caption(
+    "AI 3D Cartoon Story Studio | Video processing requires "
+    "sufficient Streamlit Cloud memory and processing time."
 )
-
-music_duration = st.slider(
-    "Music Duration (Minutes)",
-    min_value=1,
-    max_value=15,
-    value=5,
-    key="music_duration"
-)
-
-music_volume = st.slider(
-    "Background Music Volume",
-    min_value=5,
-    max_value=100,
-    value=25,
-    key="music_volume"
-)
-
-def generate_background_music(style, minutes):
-    sample_rate = 22050
-    duration = minutes * 60
-    total_samples = sample_rate * duration
-
-    styles = {
-        "Horror": [55, 65, 73],
-        "Happy": [262, 330, 392],
-        "Emotional": [220, 261, 330],
-        "Adventure": [110, 146, 196],
-        "Fantasy": [261, 329, 392, 523]
-    }
-
-    frequencies = styles[style]
-    t = np.arange(total_samples) / sample_rate
-
-    audio = np.zeros(total_samples, dtype=np.float32)
-
-    for i, freq in enumerate(frequencies):
-        tone = np.sin(2 * np.pi * freq * t)
-        audio += tone * (0.5 / (i + 1))
-
-    # Gentle volume fade
-    fade_samples = sample_rate * 3
-    envelope = np.ones(total_samples, dtype=np.float32)
-    envelope[:fade_samples] = np.linspace(0, 1, fade_samples)
-    envelope[-fade_samples:] = np.linspace(1, 0, fade_samples)
-
-    audio *= envelope
-    audio *= music_volume / 100
-    audio = np.clip(audio, -1, 1)
-
-    audio_int16 = (audio * 32767).astype(np.int16)
-
-    buffer = io.BytesIO()
-
-    with wave.open(buffer, "wb") as wav_file:
-        wav_file.setnchannels(1)
-        wav_file.setsampwidth(2)
-        wav_file.setframerate(sample_rate)
-        wav_file.writeframes(audio_int16.tobytes())
-
-    buffer.seek(0)
-    return buffer.getvalue()
-
-
-if st.button("🎼 Generate Background Music"):
-    try:
-        with st.spinner("Creating background music..."):
-            music_data = generate_background_music(
-                music_style,
-                music_duration
-            )
-
-        st.audio(music_data, format="audio/wav")
-
-        st.download_button(
-            "⬇️ Download Background Music",
-            data=music_data,
-            file_name=f"{music_style}_background_music.wav",
-            mime="audio/wav"
-        )
-
-        st.success("Background music created successfully!")
-
-    except Exception as e:
-        st.error(f"Music generation failed: {e}")
-
-
-
