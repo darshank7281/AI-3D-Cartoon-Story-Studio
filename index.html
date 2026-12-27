@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 3D Cartoon Story Studio</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial}*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#f4f6ff;background-image:radial-gradient(ellipse at 20% 0%,#26345c 0,transparent 45%)}
+main{max-width:900px;margin:auto;padding:28px 18px 60px}.hero{padding:28px;border:1px solid #35436b;border-radius:22px;background:linear-gradient(135deg,#19264a,#11182d)}
+h1{font-size:clamp(28px,6vw,46px);margin:0 0 8px}.sub{color:#bdc8e7;line-height:1.6}
+.panel{margin-top:18px;padding:22px;border:1px solid #303d60;border-radius:18px;background:#111a30}
+label{display:block;margin:12px 0 7px;color:#dbe3ff;font-weight:650}
+input,textarea,select{width:100%;padding:13px;border:1px solid #46557d;border-radius:10px;background:#0b1224;color:white;font:inherit}
+textarea{min-height:100px;resize:vertical}button{border:0;border-radius:11px;padding:14px 20px;background:#8b5cf6;color:white;font-weight:800;font-size:16px;cursor:pointer;width:100%;margin-top:16px}
+button:disabled{opacity:.55;cursor:wait}.hint{color:#aab6d7;font-size:13px;line-height:1.5}.progress{height:12px;background:#283451;border-radius:20px;overflow:hidden;margin:12px 0}.bar{height:100%;width:0;background:linear-gradient(90deg,#7c3aed,#22c55e);transition:width .3s}
+#status{font-weight:700;margin-top:8px}.pill{display:inline-block;padding:6px 10px;background:#26365c;border-radius:30px;font-size:12px;margin:4px 4px 4px 0}
+a{color:#b9a5ff}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a1020;padding:12px;border-radius:10px}
+</style></head>
+<body><main>
+<section class="hero">
+<div class="pill">HINDI • 3D CARTOON • YOUTUBE 16:9</div>
+<h1>🎬 AI 3D Cartoon Story Studio</h1>
+<p class="sub">कहानी का आइडिया लिखो। Gemini script बनाएगा और Google Veo छोटे cinematic clips generate करेगा। फिर Studio उन्हें जोड़कर MP4 बनाएगा।</p>
+</section>
+<section class="panel">
+<h2>नई कहानी बनाओ</h2>
+<label>कहानी का नाम</label><input id="title" value="जादुई जंगल का रहस्य">
+<label>कहानी का आइडिया</label><textarea id="idea" placeholder="उदाहरण: एक छोटा बहादुर खरगोश खोए हुए जंगल को बचाने निकलता है…">एक छोटा बहादुर खरगोश अपने दोस्तों के साथ जादुई जंगल को एक रहस्यमयी तूफान से बचाने निकलता है।</textarea>
+<label>Veo model</label><select id="model"><option value="veo-3.1-fast-generate-001">Veo 3.1 Fast (तेज़)</option><option value="veo-3.1-generate-001">Veo 3.1 (उच्च गुणवत्ता)</option></select>
+<label><input type="checkbox" id="test" checked style="width:auto"> पहले test run (3 clips) चलाओ</label>
+<p class="hint">Test run में 3 × 8 सेकंड के clips बनेंगे। पूरा 10-minute mode चुनने पर 75 × 8 सेकंड के clips बनेंगे। Full render शुरू करने से पहले API usage और लागत जाँचें।</p>
+<button id="go" onclick="start()">✨ कहानी और वीडियो बनाओ</button>
+</section>
+<section class="panel">
+<h2>Render progress</h2><div class="progress"><div class="bar" id="bar"></div></div>
+<div id="status">अभी कोई render शुरू नहीं हुआ।</div><p class="hint" id="detail"></p>
+<div id="result"></div>
+</section>
+<section class="panel">
+<h3>ध्यान दें</h3><p class="hint">यह starter app असली Gemini API और Veo API इस्तेमाल करती है। Google API key और FFmpeg install होना जरूरी है। 10 मिनट का render कई clips, काफी समय और API खर्च ले सकता है। Test mode default ON है। Hindi script अलग से save होती है; Veo का generated audio/dialogue हर clip में एक जैसा होने की गारंटी नहीं है।</p>
+</section>
+</main>
+<script>
+let timer=null;
+async function start(){
+ const idea=document.getElementById('idea').value.trim();
+ if(idea.length<3){alert('कहानी का आइडिया लिखें।');return}
+ if(!document.getElementById('test').checked && !confirm('Full 10-minute render लगभग 75 Veo clips बनाएगा। API usage/cost लग सकता है। क्या जारी रखें?'))return;
+ document.getElementById('go').disabled=true;document.getElementById('result').innerHTML='';
+ document.getElementById('status').textContent='Job शुरू हो रहा है…';
+ try{
+  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   story_idea:idea,title:document.getElementById('title').value,
+   model:document.getElementById('model').value,test_mode:document.getElementById('test').checked,
+   max_clips:3
+  })});
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||'Request failed');
+  poll(d.job_id);
+ }catch(e){document.getElementById('status').textContent='Error: '+e.message;document.getElementById('go').disabled=false}
+}
+async function poll(id){
+ timer=setInterval(async()=>{
+  try{
+   const r=await fetch('/api/status/'+id);const d=await r.json();
+   document.getElementById('bar').style.width=(d.progress||0)+'%';
+   document.getElementById('status').textContent=d.message||d.status;
+   document.getElementById('detail').textContent='स्थिति: '+d.status+' • Scene: '+(d.current_scene||0)+' • '+(d.progress||0)+'%';
+   if(d.status==='completed'){clearInterval(timer);document.getElementById('result').innerHTML='<p>✅ वीडियो तैयार है।</p><a href="'+d.video_url+'">MP4 वीडियो डाउनलोड करें</a> · <a href="/api/story/'+id+'" target="_blank">Story JSON देखें</a>';document.getElementById('go').disabled=false}
+   if(d.status==='failed'){clearInterval(timer);document.getElementById('result').textContent='त्रुटि: '+d.message;document.getElementById('go').disabled=false}
+  }catch(e){clearInterval(timer);document.getElementById('status').textContent=e.message;document.getElementById('go').disabled=false}
+ },5000)
+}
+</script></body></html>
