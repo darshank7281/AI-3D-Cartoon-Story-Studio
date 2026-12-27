@@ -14,7 +14,7 @@ from supabase.client import ClientOptions
 # =========================================================
 st.set_page_config(
     page_title="AI 3D Cartoon Story Studio",
-    page_icon="🎬",
+    page_icon=":material/movie:",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -398,13 +398,28 @@ def mix_video(video_bytes, voice_bytes=None, music_bytes=None):
 # =========================================================
 pages = ["Dashboard","AI Story","Character Studio","Scene Studio","Voice Studio","Music Studio","Video Studio","My Projects","My Profile"]
 with st.sidebar:
-    st.markdown('<div style="padding:8px 4px 22px"><div style="font-size:12px;color:#FF91A2;letter-spacing:2px;font-weight:800">CREATIVE AI PLATFORM</div><div style="font-size:23px;font-weight:800;color:white;margin-top:5px">🎬 Story Studio</div><div style="font-size:12px;color:#D7BAC2">Ruby Edition</div></div>', unsafe_allow_html=True)
+    st.markdown('<div style="padding:8px 4px 22px"><div style="font-size:12px;color:#FF91A2;letter-spacing:2px;font-weight:800">CREATIVE AI PLATFORM</div><div style="font-size:23px;font-weight:800;color:white;margin-top:5px">Story Studio</div><div style="font-size:12px;color:#D7BAC2">Ruby Edition</div></div>', unsafe_allow_html=True)
     st.markdown('<div class="eyebrow">WORKSPACE</div>', unsafe_allow_html=True)
-    page = st.radio("Navigation", pages, index=pages.index(st.session_state.page), label_visibility="collapsed")
-    st.session_state.page = page
+    for nav_page in pages:
+        if st.button(nav_page, key="nav_" + nav_page.replace(" ", "_"), use_container_width=True,
+                     type="primary" if st.session_state.page == nav_page else "secondary"):
+            st.session_state.page = nav_page
+            st.rerun()
     st.markdown("---")
-    st.markdown(f"**✉️ {st.session_state.auth_user.get('email','User')}**")
-    st.markdown(f'<div class="pill">💎 {st.session_state.credits} credits</div>', unsafe_allow_html=True)
+    sidebar_profile = st.session_state.auth_user or {}
+    sidebar_metadata = sidebar_profile.get("user_metadata") or {}
+    sidebar_avatar = sidebar_metadata.get("avatar_url") or sidebar_metadata.get("picture") or sidebar_metadata.get("photo_url")
+    sidebar_name = sidebar_metadata.get("full_name") or sidebar_metadata.get("name") or sidebar_metadata.get("given_name") or "Creator"
+    profile_col, name_col = st.columns([1, 3])
+    with profile_col:
+        if sidebar_avatar:
+            st.image(sidebar_avatar, width=48)
+        else:
+            st.markdown('<div style="width:44px;height:44px;border-radius:50%;background:#8F2945;display:flex;align-items:center;justify-content:center;font-weight:800;color:white">C</div>', unsafe_allow_html=True)
+    with name_col:
+        st.markdown(f"**{sidebar_name}**")
+        st.caption("Google Profile")
+    st.markdown(f'<div class="pill">{st.session_state.credits} credits</div>', unsafe_allow_html=True)
     if st.button("Log out", use_container_width=True):
         try: sb.auth.sign_out()
         except Exception: pass
@@ -431,7 +446,7 @@ if page == "Dashboard":
     st.markdown("""
     <div class="hero">
       <div class="eyebrow">YOUR CREATIVE COMMAND CENTER</div>
-      <h1 style="font-size:38px;margin:10px 0">Bring Your Stories to Life ✨</h1>
+      <h1 style="font-size:38px;margin:10px 0">Bring Your Stories to Life </h1>
       <p class="subtle" style="font-size:15px">Create cinematic cartoon stories with AI — from the first idea to the final video.</p>
       <span class="pill">RUBY RED GLASS STUDIO</span>
     </div>""", unsafe_allow_html=True)
@@ -441,23 +456,25 @@ if page == "Dashboard":
     c2.metric("Projects This Session",len(st.session_state.projects),"Your workspace")
     c3.metric("Creation Studio","8 Tools","Story to video")
     st.write("")
-    st.subheader("✨ Quick Create")
-    cards=[
-        ("✍️","AI Story Generator","Write an engaging story","AI Story"),
-        ("🎭","Character Studio","Design consistent characters","Character Studio"),
-        ("🎬","Scene Studio","Build scene-by-scene prompts","Scene Studio"),
-        ("🎙️","Hindi Voice Studio","Generate narration audio","Voice Studio"),
-        ("🎵","Music Studio","Create background sound bed","Music Studio"),
-        ("🎞️","Video Studio","Join clips and add audio","Video Studio")]
-    for row in range(0,6,3):
-        cols=st.columns(3)
-        for col,item in zip(cols,cards[row:row+3]):
+    st.subheader("Quick Create")
+    quick_tools = [
+        ("AI Story Generator", "Write an engaging story", "AI Story"),
+        ("Character Studio", "Design consistent characters", "Character Studio"),
+        ("Scene Studio", "Build scene-by-scene prompts", "Scene Studio"),
+        ("Hindi Voice Studio", "Generate narration audio", "Voice Studio"),
+        ("Music Studio", "Create background sound bed", "Music Studio"),
+        ("Video Studio", "Join clips and add audio", "Video Studio"),
+    ]
+    for row in range(0, len(quick_tools), 3):
+        cols = st.columns(3)
+        for col, item in zip(cols, quick_tools[row:row+3]):
             with col:
-                st.markdown(f'<div class="glass"><div style="font-size:28px">{item[0]}</div><h3>{item[1]}</h3><p class="subtle">{item[2]}</p></div>',unsafe_allow_html=True)
-                if st.button("Open Studio →",key="open_"+item[3],use_container_width=True):
-                    st.session_state.page=item[3]; st.rerun()
+                st.markdown(f'<div class="glass" style="min-height:118px;padding:18px 18px 10px"><h3 style="margin:0 0 6px">{item[0]}</h3><p class="subtle" style="margin:0">{item[1]}</p></div>', unsafe_allow_html=True)
+                if st.button("Open " + item[0], key="open_" + item[2], use_container_width=True):
+                    st.session_state.page = item[2]
+                    st.rerun()
     st.write("")
-    st.subheader("🗂️ Recent Projects")
+    st.subheader(" Recent Projects")
     if st.session_state.projects:
         for p in st.session_state.projects[:5]:
             with st.expander(f"{p['title']}  ·  {p['kind']}  ·  {p['created']}"):
@@ -468,7 +485,7 @@ if page == "Dashboard":
 # AI STORY
 # =========================================================
 elif page == "AI Story":
-    st.title("✍️ AI Story Generator")
+    st.title(" AI Story Generator")
     st.caption("Generate an original story for your cartoon video.")
     with st.container(border=True):
         c1,c2=st.columns(2)
@@ -480,7 +497,7 @@ elif page == "AI Story":
             style=st.selectbox("Visual style",["3D Pixar Style","3D Cartoon","3D Fantasy"])
             audience=st.selectbox("Audience",["Children","Family","All Ages"])
             tone=st.selectbox("Story mood",["Emotional","Adventure","Funny","Mystery","Horror","Inspirational"])
-        if st.button("✨ Generate Story · 2 Credits",use_container_width=True):
+        if st.button(" Generate Story · 2 Credits",use_container_width=True):
             if not topic.strip(): st.warning("Please enter a story topic.")
             elif st.session_state.credits < 2: st.error("Not enough credits.")
             else:
@@ -502,7 +519,7 @@ elif page == "AI Story":
 # CHARACTER STUDIO
 # =========================================================
 elif page == "Character Studio":
-    st.title("🎭 Character Design Studio")
+    st.title(" Character Design Studio")
     st.caption("Generate character descriptions and reusable English image prompts.")
     story_input=st.text_area("Paste your story or describe the characters",value=st.session_state.story, height=180)
     char_style=st.selectbox("Character style",["3D Pixar Style","3D Cartoon","3D Fantasy","2D Cartoon"])
@@ -524,7 +541,7 @@ elif page == "Character Studio":
 # SCENE STUDIO
 # =========================================================
 elif page == "Scene Studio":
-    st.title("🎬 Scene-by-Scene Video Production")
+    st.title(" Scene-by-Scene Video Production")
     st.caption("Create shot-by-shot prompts with narrator and character dialogue.")
     source=st.text_area("Paste story",value=st.session_state.story,height=160)
     seconds=st.selectbox("Each scene duration",["5 seconds","10 seconds","15 seconds"])
@@ -548,7 +565,7 @@ elif page == "Scene Studio":
 # VOICE STUDIO
 # =========================================================
 elif page == "Voice Studio":
-    st.title("🎙️ Hindi AI Voice Studio")
+    st.title(" Hindi AI Voice Studio")
     narration=st.text_area("Enter narration text",value=st.session_state.story,height=220)
     voice_choice=st.selectbox("Voice",["Male – Deep Hindi","Female – Hindi"])
     voice_id="hi-IN-MadhurNeural" if voice_choice.startswith("Male") else "hi-IN-SwaraNeural"
@@ -568,7 +585,7 @@ elif page == "Voice Studio":
 # MUSIC STUDIO
 # =========================================================
 elif page == "Music Studio":
-    st.title("🎵 Background Music Studio")
+    st.title(" Background Music Studio")
     st.caption("Creates a simple synthesized audio bed; it is not a full AI-composed music track.")
     mood=st.selectbox("Music mood",["Horror","Happy","Emotional","Adventure","Fantasy"])
     length=st.slider("Duration (seconds)",15,180,60,15)
@@ -584,7 +601,7 @@ elif page == "Music Studio":
 # VIDEO STUDIO
 # =========================================================
 elif page == "Video Studio":
-    st.title("🎞️ Video Studio")
+    st.title(" Video Studio")
     st.caption("Upload video clips, automatically join them, then optionally add narration and background audio.")
     uploads=st.file_uploader("Upload video clips in the order you want them joined",type=["mp4","mov","m4v"],accept_multiple_files=True)
     if st.button("Join Uploaded Clips · 2 Credits",use_container_width=True):
@@ -621,7 +638,7 @@ elif page == "Video Studio":
 # PROJECTS / PROFILE
 # =========================================================
 elif page == "My Projects":
-    st.title("🗂️ My Projects")
+    st.title(" My Projects")
     st.caption("Projects are stored in this active app session. They are not yet saved permanently to Supabase.")
     if not st.session_state.projects: st.info("No projects created in this session yet.")
     for i,p in enumerate(st.session_state.projects):
@@ -630,7 +647,7 @@ elif page == "My Projects":
             st.download_button("Download",p["content"],file_name=f"project_{i+1}.txt",key=f"project_dl_{i}")
 
 elif page == "My Profile":
-    st.title("👤 My Profile")
+    st.title(" My Profile")
     profile = st.session_state.auth_user or {}
     metadata = profile.get("user_metadata") or {}
     avatar_url = metadata.get("avatar_url") or metadata.get("picture") or metadata.get("photo_url")
@@ -641,7 +658,7 @@ elif page == "My Profile":
         if avatar_url:
             st.image(avatar_url, width=100)
         else:
-            st.markdown("<div style='font-size:64px;text-align:center'>👤</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:64px;text-align:center'></div>", unsafe_allow_html=True)
     with profile_col2:
         st.subheader(display_name)
         st.caption("Google account profile" if avatar_url else "Account profile")
