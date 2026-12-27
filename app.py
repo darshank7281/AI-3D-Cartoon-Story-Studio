@@ -485,3 +485,105 @@ if st.button("Generate Hindi Voice"):
             st.error(f"Voice generation failed: {e}")
 
 
+# =====================================
+# AUTOMATIC BACKGROUND MUSIC GENERATOR
+# =====================================
+import numpy as np
+import wave
+import io
+
+st.divider()
+st.header("🎵 Automatic Background Music Generator")
+
+music_style = st.selectbox(
+    "Choose Background Music Style",
+    ["Horror", "Happy", "Emotional", "Adventure", "Fantasy"],
+    key="music_style"
+)
+
+music_duration = st.slider(
+    "Music Duration (Minutes)",
+    min_value=1,
+    max_value=15,
+    value=5,
+    key="music_duration"
+)
+
+music_volume = st.slider(
+    "Background Music Volume",
+    min_value=5,
+    max_value=100,
+    value=25,
+    key="music_volume"
+)
+
+def generate_background_music(style, minutes):
+    sample_rate = 22050
+    duration = minutes * 60
+    total_samples = sample_rate * duration
+
+    styles = {
+        "Horror": [55, 65, 73],
+        "Happy": [262, 330, 392],
+        "Emotional": [220, 261, 330],
+        "Adventure": [110, 146, 196],
+        "Fantasy": [261, 329, 392, 523]
+    }
+
+    frequencies = styles[style]
+    t = np.arange(total_samples) / sample_rate
+
+    audio = np.zeros(total_samples, dtype=np.float32)
+
+    for i, freq in enumerate(frequencies):
+        tone = np.sin(2 * np.pi * freq * t)
+        audio += tone * (0.5 / (i + 1))
+
+    # Gentle volume fade
+    fade_samples = sample_rate * 3
+    envelope = np.ones(total_samples, dtype=np.float32)
+    envelope[:fade_samples] = np.linspace(0, 1, fade_samples)
+    envelope[-fade_samples:] = np.linspace(1, 0, fade_samples)
+
+    audio *= envelope
+    audio *= music_volume / 100
+    audio = np.clip(audio, -1, 1)
+
+    audio_int16 = (audio * 32767).astype(np.int16)
+
+    buffer = io.BytesIO()
+
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(sample_rate)
+        wav_file.writeframes(audio_int16.tobytes())
+
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+if st.button("🎼 Generate Background Music"):
+    try:
+        with st.spinner("Creating background music..."):
+            music_data = generate_background_music(
+                music_style,
+                music_duration
+            )
+
+        st.audio(music_data, format="audio/wav")
+
+        st.download_button(
+            "⬇️ Download Background Music",
+            data=music_data,
+            file_name=f"{music_style}_background_music.wav",
+            mime="audio/wav"
+        )
+
+        st.success("Background music created successfully!")
+
+    except Exception as e:
+        st.error(f"Music generation failed: {e}")
+
+
+
