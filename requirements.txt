@@ -6,3 +6,4 @@ streamlit
 google-genai
 imageio-ffmpeg
 edge-tts
+numpy
